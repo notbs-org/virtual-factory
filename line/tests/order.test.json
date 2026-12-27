@@ -1,0 +1,20 @@
+{
+  "name": "Makes exactly the ordered parts, and a repeated Start makes no more",
+  "duration": 25,
+  "inputs": [
+    { "at": 0.2, "tag": "JobId", "value": "AO-00000007:0" },
+    { "at": 0.2, "tag": "Target", "value": 3 },
+    { "at": 0.4, "tag": "Start", "value": true },
+    { "at": 0.5, "tag": "Start", "value": false },
+    { "at": 18, "tag": "Start", "value": true },
+    { "at": 18.1, "tag": "Start", "value": false }
+  ],
+  "checks": [
+    { "at": 0.1, "tag": "Report", "equals": ";0;idle" },
+    { "at": 2, "tag": "Report", "equals": "AO-00000007:0;0;running" },
+    { "at": 17, "tag": "Report", "equals": "AO-00000007:0;3;done" },
+    { "at": 25, "tag": "Report", "equals": "AO-00000007:0;3;done" },
+    { "at": 25, "tag": "Supplied", "equals": 3 },
+    { "at": 25, "tag": "BeltRun", "equals": false }
+  ]
+}

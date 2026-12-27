@@ -1,0 +1,7 @@
+{
+  "version": 9,
+  "name": "Virtual Factory",
+  "scene": "scene.json",
+  "program": ["plc/program.st"],
+  "tests": ["tests/order.test.json"]
+}
