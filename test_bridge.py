@@ -103,7 +103,7 @@ class Line:
 
     def __init__(self, port):
         self.port, self.made = port, 0
-        self.set, self.lock = {"JobId": "", "Target": 0}, threading.Lock()
+        self.lock = threading.Lock()
         self.reset()
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         self.client.on_connect = self.connected
@@ -116,7 +116,6 @@ class Line:
 
     def reset(self):
         self.job, self.target, self.good, self.running = "", 0, 0, False
-        self.set = {"JobId": "", "Target": 0}
 
     def publish(self):
         state = "running" if self.running else "done" if self.job else "idle"
@@ -129,12 +128,10 @@ class Line:
         client.publish("oip/status", "running", retain=True)
 
     def written(self, _client, _data, message):
-        name, text = message.topic.rsplit("/", 1)[-1], message.payload.decode()
+        order = message.payload.decode()
         with self.lock:
-            if name != "Start":
-                self.set[name] = text
-            elif not self.running and int(self.set["Target"]) > 0 and self.set["JobId"] != self.job:
-                self.job, self.target = self.set["JobId"], int(self.set["Target"])
+            if not self.running and order != self.job:
+                self.job, self.target = order, int(order.split(";")[0])
                 self.good, self.running = 0, True
                 self.publish()
 

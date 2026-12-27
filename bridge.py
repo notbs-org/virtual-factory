@@ -131,11 +131,8 @@ class Line:
             return
         client.subscribe([(f"{self.topic}/status", 0), (f"{self.topic}/tags/Report", 0)])
 
-    def offer(self, job, target):
-        # In this order a cut connection never leaves a new job with the last one's target:
-        # the line starts nothing under a name it already had.
-        for name, value in (("JobId", job), ("Target", target), ("Start", "true")):
-            self.client.publish(f"{self.topic}/set/{name}", value)
+    def offer(self, job):
+        self.client.publish(f"{self.topic}/set/Order", job)
 
 
 def pieces(order, field):
@@ -144,14 +141,14 @@ def pieces(order, field):
 
 def parse_report(text):
     """(job, good pieces, state) of the line's report, or None."""
-    found = re.fullmatch(r"([^;]*);(\d+);(idle|running|done)", text)
+    found = re.fullmatch(r"(.*);(\d+);(idle|running|done)", text)
     return found and (found[1], int(found[2]), found[3])
 
 
 def job_of(number, text):
     """How many pieces NABS had when the job named `text` began, if it is one of this order."""
-    order, _, before = text.partition(":")
-    return int(before) if order == number and before.isdigit() else None
+    found = re.fullmatch(r"\d+;(.+);(\d+)", text)
+    return int(found[2]) if found and found[1] == number else None
 
 
 def book(nabs, order, made):
@@ -203,7 +200,7 @@ def make(nabs, line, number):
         # The line is free. Offer the job again if a message was lost; the line takes it once.
         if offered is None or time.monotonic() - offered >= START_AGAIN_SECONDS:
             offered = time.monotonic()
-            line.offer(f"{number}:{pieces(order, 'completed')}", pieces(order, "open"))
+            line.offer(f"{pieces(order, 'open')};{number};{pieces(order, 'completed')}")
     if order["state"] != "completed":
         raise Stop(f"{number} is {order['state']}")
     print(f"{number}: complete", flush=True)

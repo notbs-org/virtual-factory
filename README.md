@@ -58,11 +58,10 @@ certificate, set `SSL_CERT_FILE` to its `ca.pem`.
 
 | Variable | Direction | Meaning |
 |---|---|---|
-| `JobId`, `Target` | to the line | the job's name and how many parts to make |
-| `Start` | to the line | written last; a job is taken once |
-| `Report` | from the line | `<job>;<good parts>;<idle\|running\|done>` |
+| `Order` | to the line | `<parts to make>;<assembly order>;<pieces finished before>`; the same one again changes nothing |
+| `Report` | from the line | `<order>;<good parts>;<idle\|running\|done>` |
 
-A real PLC that offers these four variables can take the simulator's place. Its safety functions stay
+A real PLC that offers these two variables can take the simulator's place. Its safety functions stay
 in the PLC. The broker here has no login and listens on this computer only: do not expose it.
 
 ## Check
