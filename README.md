@@ -20,9 +20,9 @@ You need Docker, Python 3.10 or newer, and a NABS installation with **synthetic 
 assembly order whose components are reserved. Use a test company: finished pieces are booked for real.
 
 1. In NABS, create a role with `manufacturing.assembly-order.read`,
-   `manufacturing.assembly-order.complete` and `inventory.reservation.read`, and an API access with
-   it ([how](https://github.com/notbs-org/core/blob/main/docs/api-access.md)). Copy `.env.example`
-   to `.env` and fill it in.
+   `manufacturing.assembly-order.complete`, `inventory.reservation.read` and
+   `master-data.article.read`, and an API access with it ([how](https://github.com/notbs-org/core/blob/main/docs/api-access.md)).
+   Copy `.env.example` to `.env` and fill it in.
 2. Start the broker and prepare the bridge and the line:
 
    ```sh

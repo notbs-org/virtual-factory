@@ -90,10 +90,7 @@ class Nabs:
                 print(f"NABS does not answer ({answer.get('detail') or status}), trying again")
                 time.sleep(RETRY_SECONDS)
                 continue
-            missing = ", ".join(f"{part['quantity']['value']} x {part['sku']}"
-                                for part in answer.get("missing", []))
-            raise Stop(f"NABS refused ({status}): {answer.get('detail') or 'no reason given'}"
-                       + (f" Missing: {missing}" if missing else ""))
+            raise Stop(f"NABS refused ({status}): {answer.get('detail') or 'no reason given'}")
 
     def order(self, number):
         items = self.call("?" + urllib.parse.urlencode({"number": number}))["items"]

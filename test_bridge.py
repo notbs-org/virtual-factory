@@ -249,10 +249,10 @@ class Exactly(unittest.TestCase):
         self.finished(self.bridge(), made=lost + 10 - booked)
 
     def test_missing_parts_stop_it(self):
-        self.nabs.refuse = {"detail": "Not enough components are reserved",
+        self.nabs.refuse = {"detail": "Not enough components reserved for 1 pieces: missing 2 SPR-1",
                             "missing": [{"sku": "SPR-1", "quantity": {"value": "2", "unit": "EA"}}]}
         output, _ = self.bridge().communicate(timeout=20)
-        self.assertIn("Missing: 2 x SPR-1", output)
+        self.assertIn("missing 2 SPR-1", output)
         self.assertEqual(self.nabs.commands, {})
 
     def test_pieces_reported_by_hand_stop_it(self):
