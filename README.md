@@ -6,13 +6,17 @@ An experiment: a simulated production line makes the pieces of an assembly order
 The line runs in the browser in the [Open Industry Project](https://www.openindustryproject.org/)
 simulator. This is an independent demonstration, not affiliated with or endorsed by that project.
 
-![Left: the assembly order in NABS with its finished pieces. Right: the simulated conveyor with a box on its way to the counting eye.](screenshot.jpg)
+![Left: the assembly order in NABS with its finished pieces. Right: the simulated cell, where two robots fit parts to carriers on the conveyor.](screenshot.jpg)
 
-*Synthetic data. The right side shows the simulator's replay of the same run.*
+*Synthetic data; both sides show the same running order.*
 
 ```
 NABS  <-- HTTPS -->  bridge.py  <-- MQTT -->  simulated line and PLC
 ```
+
+The line is an assembly cell. A carrier passes two stations; at each, a robot takes a part from its
+feeder and fits it. The counting eye at the end counts the finished unit. It makes about one unit
+every nine seconds.
 
 A person starts the bridge with the number of an assembly order. The bridge gives the line the open
 quantity, the line counts good parts, and the bridge books each one as a finished piece. Neither
@@ -55,8 +59,10 @@ certificate, set `SSL_CERT_FILE` to its `ca.pem`.
 - **NABS:** the bridge waits and repeats the same command.
 - **Line (Stop and Play):** its count is gone, and the bridge ends. Start it again; the line makes the
   pieces NABS still has open.
-- **A missing component, or pieces reported by hand:** the bridge ends and says so. The line does not
-  notice and finishes its job.
+- **A missing component, pieces reported by hand, or a cancelled order:** the bridge ends and says
+  so. The line does not notice and finishes its job.
+
+[Five tests against a real installation](docs/test-report-2026-12-28.md) show what holds and what does not.
 
 ## The line's variables
 

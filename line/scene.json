@@ -7,9 +7,9 @@
    "packageId": "oip.belt-conveyor",
    "name": "Assembly belt 1",
    "position": [
-    0,
+    -4.5,
     0.8,
-    0
+    1.5
    ],
    "rotationY": 0,
    "params": {
@@ -34,9 +34,9 @@
    "packageId": "oip.belt-conveyor",
    "name": "Assembly belt 2",
    "position": [
-    3,
+    -1.5,
     0.8,
-    0
+    1.5
    ],
    "rotationY": 0,
    "params": {
@@ -61,9 +61,9 @@
    "packageId": "oip.roller-conveyor",
    "name": "Outfeed",
    "position": [
-    8.485,
+    3.985,
     0.8,
-    0
+    1.5
    ],
    "rotationY": 0,
    "params": {
@@ -80,9 +80,9 @@
    "packageId": "oip.belt-conveyor",
    "name": "Feeder A",
    "position": [
-    -0.6,
+    -5.1,
     0.8,
-    -3
+    -1.5
    ],
    "rotationY": 0,
    "params": {
@@ -107,9 +107,9 @@
    "packageId": "oip.belt-conveyor",
    "name": "Feeder B",
    "position": [
-    9.4,
+    4.9,
     0.8,
-    -3
+    -1.5
    ],
    "rotationY": 3.141592653589793,
    "params": {
@@ -134,9 +134,9 @@
    "packageId": "oip.box-spawner",
    "name": "Carriers",
    "position": [
-    0.6,
+    -3.9,
     1.35,
-    0
+    1.5
    ],
    "rotationY": 0,
    "params": {
@@ -158,9 +158,9 @@
    "packageId": "oip.box-spawner",
    "name": "Parts A",
    "position": [
-    -0.2,
+    -4.7,
     1.35,
-    -3
+    -1.5
    ],
    "rotationY": 0,
    "params": {
@@ -182,9 +182,9 @@
    "packageId": "oip.box-spawner",
    "name": "Parts B",
    "position": [
-    9.0,
+    4.5,
     1.35,
-    -3
+    -1.5
    ],
    "rotationY": 3.141592653589793,
    "params": {
@@ -206,9 +206,9 @@
    "packageId": "oip.diffuse-sensor",
    "name": "Station 1 eye",
    "position": [
-    2.8,
+    -1.7,
     0.78,
-    -0.457
+    1.043
    ],
    "rotationY": 0,
    "params": {
@@ -222,9 +222,9 @@
    "packageId": "oip.diffuse-sensor",
    "name": "Station 2 eye",
    "position": [
-    6.4,
+    1.9,
     0.78,
-    -0.457
+    1.043
    ],
    "rotationY": 0,
    "params": {
@@ -238,9 +238,9 @@
    "packageId": "oip.diffuse-sensor",
    "name": "Part A eye",
    "position": [
-    2.5,
+    -2.0,
     0.78,
-    -3.457
+    -1.957
    ],
    "rotationY": 0,
    "params": {
@@ -254,9 +254,9 @@
    "packageId": "oip.diffuse-sensor",
    "name": "Part B eye",
    "position": [
-    5.9,
+    1.4,
     0.78,
-    -2.543
+    -1.043
    ],
    "rotationY": 3.141592653589793,
    "params": {
@@ -270,9 +270,9 @@
    "packageId": "oip.diffuse-sensor",
    "name": "Counting eye",
    "position": [
-    8.6,
+    4.1,
     0.78,
-    -0.457
+    1.043
    ],
    "rotationY": 0,
    "params": {
@@ -286,9 +286,9 @@
    "packageId": "oip.six-axis-robot",
    "name": "Robot 1",
    "position": [
-    2.4,
+    -2.1,
     0,
-    -1.5
+    0.0
    ],
    "rotationY": 0.0,
    "params": {
@@ -439,9 +439,9 @@
    "packageId": "oip.six-axis-robot",
    "name": "Robot 2",
    "position": [
-    6.0,
+    1.5,
     0,
-    -1.5
+    0.0
    ],
    "rotationY": 0.0,
    "params": {
@@ -592,9 +592,9 @@
    "packageId": "oip.despawner",
    "name": "Finished units",
    "position": [
-    9.5,
+    5.0,
     0.8,
-    0
+    1.5
    ],
    "rotationY": 0,
    "params": {
@@ -609,9 +609,9 @@
    "packageId": "oip.stack-light",
    "name": "Line light",
    "position": [
-    9.3,
+    4.8,
     0.8,
-    -0.75
+    0.75
    ],
    "rotationY": 0,
    "params": {
@@ -625,9 +625,9 @@
    "packageId": "oip.fence",
    "name": "Fence back",
    "position": [
-    -1,
+    -5.5,
     0,
-    -4
+    -2.5
    ],
    "rotationY": 0,
    "params": {
