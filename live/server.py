@@ -1,4 +1,4 @@
-"""Local split screen. A browser can start only synthetic orders."""
+"""Split screen. A browser can start only synthetic orders."""
 import argparse
 import http.server
 import json
@@ -35,7 +35,10 @@ ASSETS = {
 
 
 class Factory:
-    def __init__(self, order=None):
+    def __init__(self, order=None, example_host=None):
+        if order and example_host:
+            raise ValueError("A connected order requires local mode")
+        self.example_host = example_host
         self.lock = threading.Condition()
         self.serial = 0
         self.order = order
@@ -43,10 +46,14 @@ class Factory:
         example = Example("AO-00000003")
         self.state = dict(connected=bool(order), phase="idle", counted=0, seconds=0,
                           order=None if order else summary(example, example.order(None)))
+        self.update()
 
     def update(self, **fields):
         with self.lock:
             self.state.update(fields)
+            # Serialize once, regardless of how many viewers share the cell.
+            data = json.dumps(self.state, separators=(",", ":"), allow_nan=False)
+            self.event = b"data:" + data.encode() + b"\n\n"
             self.sequence += 1
             self.lock.notify_all()
 
@@ -75,8 +82,14 @@ class Factory:
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    def local(self):
-        return re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", self.headers.get("Host", ""))
+    def allowed_origin(self):
+        host = self.headers.get("Host", "")
+        public = self.server.factory.example_host
+        if public:
+            return "https://" + public if host == public else None
+        if re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host):
+            return "http://" + host
+        return None
 
     def log_message(self, *_):
         pass
@@ -94,7 +107,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if not self.local():
+        if not self.allowed_origin():
             return self.send_error(403)
         if self.path == "/events":
             return self.events()
@@ -117,19 +130,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             while True:
                 with factory.lock:
                     changed = factory.lock.wait_for(lambda: last != factory.sequence, timeout=5)
-                    last, state = factory.sequence, factory.state.copy()
-                if changed:
-                    data = json.dumps(state, separators=(",", ":"), allow_nan=False)
-                    self.wfile.write(b"data:" + data.encode() + b"\n\n")
-                else:
-                    self.wfile.write(b": keepalive\n\n")
+                    last, event = factory.sequence, factory.event
+                self.wfile.write(event if changed else b": keepalive\n\n")
         except OSError:
             pass
 
     def do_POST(self):
-        host = self.headers.get("Host", "")
-        if (self.path != "/start" or self.server.factory.order or not self.local() or
-                self.headers.get("Origin") != "http://" + host or
+        origin = self.allowed_origin()
+        if (self.path != "/start" or self.server.factory.order or not origin or
+                self.headers.get("Origin") != origin or
                 self.headers.get("X-Factory") != "example"):
             return self.send_error(403)
         self.headers_for(202 if self.server.factory.start() else 409, "text/plain", 0)
@@ -137,8 +146,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--order", help="Book this assembly order in a synthetic NABS company")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--order", help="Book this assembly order in a synthetic NABS company")
+    mode.add_argument("--example-host", help="Serve only the in-memory example behind an HTTPS proxy")
     args = parser.parse_args()
+    if args.example_host and not re.fullmatch(r"(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}", args.example_host):
+        parser.error("Expected a DNS name without scheme, path or port")
     if args.order:
         if not re.fullmatch(r"AO-[0-9]{8,}", args.order):
             parser.error("Expected an assembly order number")
@@ -147,7 +160,7 @@ def main():
             if not os.getenv(key) or (key.endswith("URL") and not os.environ[key].startswith("https://")):
                 parser.error(f"Check {key}")
     with http.server.ThreadingHTTPServer(("0.0.0.0", 8090), Handler) as server:
-        server.factory = Factory(args.order)
+        server.factory = Factory(args.order, args.example_host)
         if args.order:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             confirm = input(f"Real stock movements! Type {args.order} to start, or Enter to exit: ")

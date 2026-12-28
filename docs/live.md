@@ -49,10 +49,21 @@ After completion, use Ctrl+C to exit and `docker compose -f compose.live.yaml do
 to stop the broker. The simulation state is ephemeral. After an interruption check
 the counter against NABS and reconcile any discrepancy before starting again.
 
-This is a local viewer. Keep the loopback binding and use an SSH tunnel for remote
-viewing. The broker trusts its isolated network. Do not publish it, attach untrusted
-containers or expose the Python HTTP server directly to the Internet. Use separate
-Compose projects, credentials and companies for a demonstration and integration tests.
+Keep connected orders local and use an SSH tunnel for remote viewing. The broker trusts
+its isolated network. Do not publish it, attach untrusted containers or expose the Python
+HTTP server directly to the Internet. Use separate Compose projects, credentials and
+companies for a demonstration and integration tests.
+
+## Hosting the in-memory example
+
+Only behind an HTTPS reverse proxy, start the container with
+`python -m live.server --example-host factory.example.org`, replacing the hostname
+with your own. This option excludes `--order`. Supply no ERP credentials. Give the
+proxy access to port 8090 on a private network and keep MQTT on a second internal
+network. Preserve `Host` and `Origin`, disable buffering on `/events`, limit concurrent
+streams and rate-limit `POST /start`. The start action accepts only the configured
+HTTPS origin and `X-Factory: example`. Anyone visiting can start a shared example;
+there is no user login. The regular Compose file remains local by default.
 
 ## Sources and licenses
 

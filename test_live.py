@@ -43,10 +43,13 @@ class Demo(unittest.TestCase):
             try:
                 origin = f"http://127.0.0.1:{server.server_port}"
 
-                def start(site):
+                def start(site, host=None):
                     conn = http.client.HTTPConnection(*server.server_address, timeout=3)
                     try:
-                        conn.request("POST", "/start", headers={"Origin": site, "X-Factory": "example"})
+                        headers = {"Origin": site, "X-Factory": "example"}
+                        if host:
+                            headers["Host"] = host
+                        conn.request("POST", "/start", headers=headers)
                         return conn.getresponse().status
                     finally:
                         conn.close()
@@ -58,6 +61,14 @@ class Demo(unittest.TestCase):
                     server.factory = Factory("AO-00000003")
                     self.assertEqual(start(origin), 403)
                     self.assertEqual(server.factory.serial, 0)
+                    public = "factory.example.org"
+                    server.factory = Factory(example_host=public)
+                    self.assertEqual(start(origin), 403)
+                    self.assertEqual(start("https://" + public), 403)
+                    self.assertEqual(start("http://" + public, public), 403)
+                    self.assertEqual(start("https://" + public, public), 202)
+                    with self.assertRaises(ValueError):
+                        Factory("AO-00000003", public)
             finally:
                 server.shutdown()
                 thread.join()
