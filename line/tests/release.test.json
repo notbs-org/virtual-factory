@@ -1,0 +1,294 @@
+{
+ "name": "Runs only while it is released, and keeps job and count in between",
+ "duration": 112,
+ "inputs": [
+  {
+   "at": 0.5,
+   "tag": "Order",
+   "value": {
+    "text": "3;AO-00000007;0"
+   }
+  },
+  {
+   "at": 4,
+   "tag": "Release",
+   "value": 1
+  },
+  {
+   "at": 7,
+   "tag": "Release",
+   "value": 2
+  },
+  {
+   "at": 10,
+   "tag": "Release",
+   "value": 3
+  },
+  {
+   "at": 13,
+   "tag": "Release",
+   "value": 4
+  },
+  {
+   "at": 16,
+   "tag": "Release",
+   "value": 5
+  },
+  {
+   "at": 19,
+   "tag": "Release",
+   "value": 6
+  },
+  {
+   "at": 40,
+   "tag": "Release",
+   "value": 20
+  },
+  {
+   "at": 43,
+   "tag": "Release",
+   "value": 21
+  },
+  {
+   "at": 46,
+   "tag": "Release",
+   "value": 22
+  },
+  {
+   "at": 49,
+   "tag": "Release",
+   "value": 23
+  },
+  {
+   "at": 52,
+   "tag": "Release",
+   "value": 24
+  },
+  {
+   "at": 55,
+   "tag": "Release",
+   "value": 25
+  },
+  {
+   "at": 58,
+   "tag": "Release",
+   "value": 26
+  },
+  {
+   "at": 61,
+   "tag": "Release",
+   "value": 27
+  },
+  {
+   "at": 64,
+   "tag": "Release",
+   "value": 28
+  },
+  {
+   "at": 65,
+   "tag": "Release",
+   "value": 0
+  },
+  {
+   "at": 75,
+   "tag": "Release",
+   "value": 50
+  },
+  {
+   "at": 78,
+   "tag": "Release",
+   "value": 51
+  },
+  {
+   "at": 81,
+   "tag": "Release",
+   "value": 52
+  },
+  {
+   "at": 84,
+   "tag": "Release",
+   "value": 53
+  },
+  {
+   "at": 87,
+   "tag": "Release",
+   "value": 54
+  },
+  {
+   "at": 90,
+   "tag": "Release",
+   "value": 55
+  },
+  {
+   "at": 93,
+   "tag": "Release",
+   "value": 56
+  },
+  {
+   "at": 96,
+   "tag": "Release",
+   "value": 57
+  },
+  {
+   "at": 99,
+   "tag": "Release",
+   "value": 58
+  },
+  {
+   "at": 102,
+   "tag": "Release",
+   "value": 59
+  },
+  {
+   "at": 105,
+   "tag": "Release",
+   "value": 60
+  },
+  {
+   "at": 108,
+   "tag": "Release",
+   "value": 61
+  }
+ ],
+ "checks": [
+  {
+   "at": 3,
+   "tag": "Report",
+   "equals": {
+    "text": "3;AO-00000007;0;0;held"
+   }
+  },
+  {
+   "at": 3,
+   "tag": "Belt1Run",
+   "equals": false
+  },
+  {
+   "at": 3,
+   "tag": "Belt2Run",
+   "equals": false
+  },
+  {
+   "at": 3,
+   "tag": "OutfeedRun",
+   "equals": false
+  },
+  {
+   "at": 3,
+   "tag": "FeederARun",
+   "equals": false
+  },
+  {
+   "at": 3,
+   "tag": "FeederBRun",
+   "equals": false
+  },
+  {
+   "at": 3,
+   "tag": "Robot1Go",
+   "equals": false
+  },
+  {
+   "at": 3,
+   "tag": "Robot2Go",
+   "equals": false
+  },
+  {
+   "at": 5,
+   "tag": "Report",
+   "equals": {
+    "text": "3;AO-00000007;0;0;running"
+   }
+  },
+  {
+   "at": 22.5,
+   "tag": "Report",
+   "equals": {
+    "text": "3;AO-00000007;0;1;running"
+   }
+  },
+  {
+   "at": 25,
+   "tag": "Report",
+   "equals": {
+    "text": "3;AO-00000007;0;1;held"
+   }
+  },
+  {
+   "at": 39,
+   "tag": "Belt1Run",
+   "equals": false
+  },
+  {
+   "at": 39,
+   "tag": "Belt2Run",
+   "equals": false
+  },
+  {
+   "at": 39,
+   "tag": "OutfeedRun",
+   "equals": false
+  },
+  {
+   "at": 39,
+   "tag": "FeederARun",
+   "equals": false
+  },
+  {
+   "at": 39,
+   "tag": "FeederBRun",
+   "equals": false
+  },
+  {
+   "at": 39,
+   "tag": "Robot1Go",
+   "equals": false
+  },
+  {
+   "at": 39,
+   "tag": "Robot2Go",
+   "equals": false
+  },
+  {
+   "at": 39,
+   "tag": "Report",
+   "equals": {
+    "text": "3;AO-00000007;0;1;held"
+   }
+  },
+  {
+   "at": 41,
+   "tag": "Report",
+   "equals": {
+    "text": "3;AO-00000007;0;1;running"
+   }
+  },
+  {
+   "at": 74,
+   "tag": "Belt1Run",
+   "equals": false
+  },
+  {
+   "at": 111,
+   "tag": "Report",
+   "equals": {
+    "text": "3;AO-00000007;0;3;done"
+   }
+  },
+  {
+   "at": 112,
+   "tag": "Carriers",
+   "equals": 3
+  },
+  {
+   "at": 112,
+   "tag": "PartsA",
+   "equals": 3
+  },
+  {
+   "at": 112,
+   "tag": "PartsB",
+   "equals": 3
+  }
+ ]
+}

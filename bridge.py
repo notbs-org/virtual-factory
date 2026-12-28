@@ -11,18 +11,21 @@ A person starts it with the number of an assembly order. It needs these variable
     NABS_TENANT, NABS_ORGANIZATION         the company
     MQTT_HOST, MQTT_PORT, MQTT_TOPIC       127.0.0.1, 1883 and oip unless set
 
+With --anyway it makes all open pieces although the customer order asks for fewer.
+
 It keeps no state of its own. The job's name on the line holds how many pieces NABS had when the
 job began, so after a restart the line's count and NABS say what is left to report. Each piece is
 one command whose ID follows from the order and the piece's number: sent twice, it is booked once.
 
-The line pauses whenever its pieces cannot be booked: while NABS is away and after this program
-ends before the job does.
+The line runs only while this program renews its release. It does so as long as NABS answers, every
+piece is booked and nobody changed the order. What it prints is for the people at the line, in German.
 """
 
 import json
 import os
 import queue
 import re
+import ssl
 import sys
 import time
 import urllib.error
@@ -34,11 +37,29 @@ import paho.mqtt.client as mqtt
 
 NAMESPACE = uuid.UUID("5f0c1f0e-6f43-4a53-9d0a-7f1f3b8f2c11")
 RETRY_SECONDS = 2
-START_AGAIN_SECONDS = 5
+OFFER_AGAIN_SECONDS = 5
+RENEW_SECONDS = 1  # program.st pauses the line 5 seconds after the last renewal
+CHECK_SECONDS = 3
+RIGHTS = ("manufacturing.assembly-order.read, manufacturing.assembly-order.complete, "
+          "inventory.reservation.read, master-data.article.read, sales.order.read")
+CLEAR = ("die Linie leeren (im Simulator Stop, dann Play) und dieses Programm neu starten. "
+         "Es fertigt dann, was in NABS noch offen ist.")
+
+
+def say(text):
+    print(text, flush=True)
 
 
 class Stop(Exception):
     """Nothing more can be done without a person."""
+
+
+class Refused(Exception):
+    """NABS said no; its answer."""
+
+    def __init__(self, answer):
+        super().__init__(answer.get("detail") or "ohne Angabe von Gründen")
+        self.missing = answer.get("missing") or []
 
 
 class Nabs:
@@ -50,13 +71,18 @@ class Nabs:
     def _send(self, url, data, headers):
         request = urllib.request.Request(url, data=data, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=15) as response:
+            with urllib.request.urlopen(request, timeout=10) as response:
                 return response.status, json.loads(response.read())
         except urllib.error.HTTPError as error:
             try:
                 return error.code, json.loads(error.read())
             except ValueError:
                 return error.code, {}
+        except urllib.error.URLError as error:
+            if isinstance(error.reason, ssl.SSLCertVerificationError):
+                raise Stop("Dem Zertifikat von NABS wird nicht vertraut. Bitte SSL_CERT_FILE auf die Datei "
+                           "ca.pem der Installation setzen und neu starten.") from error
+            raise
 
     def _login(self):
         status, answer = self._send(self.env["NABS_TOKEN_URL"], urllib.parse.urlencode({
@@ -65,55 +91,76 @@ class Nabs:
             "client_secret": self.env["NABS_CLIENT_SECRET"],
         }).encode(), {"Content-Type": "application/x-www-form-urlencoded"})
         if status in (400, 401, 403):
-            raise Stop(f"NABS refused the API access ({status}); check its ID and secret")
+            raise Stop("NABS nimmt die Zugangsdaten nicht an. Bitte NABS_CLIENT_ID und NABS_CLIENT_SECRET "
+                       "prüfen und neu starten.")
         if status != 200:
-            raise OSError(f"sign-in answered {status}")
+            raise OSError("no sign-in")
         self.token = answer["access_token"]
 
     def call(self, path, body=None):
-        """The answer; waits and pauses the line while NABS is away, stops when it refuses."""
+        """The answer; waits and pauses the line while NABS is away."""
         renewed = away = False
         while True:
             try:
                 if self.token is None:
                     self._login()
                 status, answer = self._send(
-                    self.env["NABS_URL"].rstrip("/") + "/v1/manufacturing/assembly-orders" + path,
+                    self.env["NABS_URL"].rstrip("/") + "/v1" + path,
                     None if body is None else json.dumps(body).encode(),
                     {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json",
                      "X-Nabs-Tenant": self.env["NABS_TENANT"],
                      "X-Nabs-Organization": self.env["NABS_ORGANIZATION"]})
-            except (OSError, ValueError) as error:  # no connection, or half an answer
-                status, answer = 503, {"detail": str(error)}
-            if status in (200, 201):
-                if away:
-                    print("NABS is back", flush=True)
-                    self.line.hold(False)
-                return answer
+            except (OSError, ValueError):  # no connection, or half an answer
+                status, answer = 503, {}
             if status == 401 and not renewed:
                 renewed, self.token = True, None
                 continue
             if status == 429 or status >= 500:
                 if not away:
                     away = True
-                    paused = " The line is paused." if self.line.hold(True) else ""
-                    print(f"NABS does not answer ({answer.get('detail') or status}). Nothing is lost, "
-                          f"this program goes on when it is back.{paused}", flush=True)
+                    self.line.pause()
+                    say("NABS ist nicht erreichbar. Die Linie pausiert, es geht nichts verloren. Sobald NABS "
+                        "wieder da ist, geht es von selbst weiter. Dauert es länger, bitte in der IT melden.")
                 time.sleep(RETRY_SECONDS)
                 continue
-            raise Stop(f"NABS refused ({status}): {answer.get('detail') or 'no reason given'}")
+            if away:
+                say("NABS ist wieder da.")
+            if status in (200, 201):
+                return answer
+            if status in (401, 403):
+                raise Stop(f"Dem Zugang fehlt ein Recht in NABS. Er braucht: {RIGHTS}. "
+                           "Bitte in der Administration ergänzen lassen und neu starten.")
+            raise Refused(answer)
 
-    def order(self, number):
-        items = self.call("?" + urllib.parse.urlencode({"number": number}))["items"]
+    def find(self, number):
+        items = self.call("/manufacturing/assembly-orders?" + urllib.parse.urlencode({"number": number}))["items"]
         if not items:
-            raise Stop(f"There is no assembly order {number}")
+            raise Stop(f"Den Montageauftrag {number} gibt es in NABS nicht. Bitte die Nummer prüfen.")
         return items[0]
 
-    def report_piece(self, order):
-        """Report the next piece; the order as it stands afterwards."""
-        piece = pieces(order, "completed") + 1
-        return self.call(f"/{order['id']}/completions", {
-            "command_id": str(uuid.uuid5(NAMESPACE, f"{order['id']}/{piece}")),
+    def order(self, order):
+        return self.call(f"/manufacturing/assembly-orders/{order['id']}")
+
+    def customer_order(self, order):
+        """The customer order, the pieces it wants of this order's line, and the line's assembly orders.
+
+        The pieces are None for a part built beforehand: the customer order has no such line.
+        """
+        sales = self.call(f"/sales/orders/{order['sales_order_id']}")
+        wanted = [pieces(line, "quantity") for line in sales["lines"] if line["id"] == order["line_id"]]
+        siblings, after = [], None
+        while True:
+            query = {"sales_order_id": order["sales_order_id"]} | ({"after": after} if after else {})
+            page = self.call("/manufacturing/assembly-orders?" + urllib.parse.urlencode(query))
+            siblings += [item for item in page["items"] if item["line_id"] == order["line_id"]]
+            after = page["next_after"]
+            if not after:
+                return sales, wanted[0] if wanted else None, siblings
+
+    def report_piece(self, order, piece):
+        """Report this piece of the line; the order as it stands afterwards."""
+        return self.call(f"/manufacturing/assembly-orders/{order['id']}/completions", {
+            "command_id": command(order, piece),
             "quantity": {"value": "1", "unit": "EA"},
         })
 
@@ -123,43 +170,67 @@ class Line:
 
     def __init__(self, host, port, topic):
         self.topic = topic
-        self.busy = False  # it has work left on the job of this run
+        self.ours = False  # it has the job of this run, so this program may release it
+        self.renewals = 0
+        self.renewed = 0.0
         self.messages = queue.Queue()
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         self.client.on_connect = self._connected
-        self.client.on_disconnect = lambda *_: self.messages.put(("status", "unreachable"))
+        self.client.on_connect_fail = lambda *_: self.messages.put(("broker", "gone"))
+        self.client.on_disconnect = lambda *_: self.messages.put(("broker", "gone"))
         self.client.on_message = lambda _client, _data, message: self.messages.put(
             (message.topic.rsplit("/", 1)[-1], message.payload.decode(errors="replace")))
-        # The broker pauses the line if this program dies.
-        self.client.will_set(f"{topic}/set/Hold", "true")
         self.client.reconnect_delay_set(1, 5)
         self.client.connect_async(host, port, keepalive=15)
         self.client.loop_start()
 
     def _connected(self, client, _data, _flags, reason, _properties):
         if reason.is_failure:
-            self.messages.put(("status", f"refused by the broker: {reason}"))
+            self.messages.put(("broker", "gone"))
             return
+        self.messages.put(("broker", "there"))
         client.subscribe([(f"{self.topic}/status", 0), (f"{self.topic}/tags/Report", 0)])
 
     def offer(self, job):
         self.client.publish(f"{self.topic}/set/Order", job)
 
-    def hold(self, wanted):
-        """Pause the line or let it go on, but never another order's job; whether it was asked to."""
-        if self.busy:
-            self.client.publish(f"{self.topic}/set/Hold", "true" if wanted else "false")
-        return self.busy
+    def renew(self):
+        """Let the line run on for a few seconds. A lost message only pauses it."""
+        if time.monotonic() - self.renewed >= RENEW_SECONDS:
+            self.renewed = time.monotonic()
+            self.renewals += 1
+            self.client.publish(f"{self.topic}/set/Release", self.renewals)
+
+    def pause(self):
+        """At once, and never another order's job. If the message is lost, the release runs out."""
+        if self.ours:
+            self.client.publish(f"{self.topic}/set/Release", 0)
+
+    def settle(self, seconds=7):
+        """Pause, and how many good pieces the job has once the line stands; None without an answer."""
+        self.pause()
+        good, until = None, time.monotonic() + seconds
+        while time.monotonic() < until:
+            try:
+                kind, text = self.messages.get(timeout=max(0.01, until - time.monotonic()))
+            except queue.Empty:
+                break
+            report = parse_report(text) if kind == "Report" else None
+            if report and report[2] != "running":
+                good, until = report[1], min(until, time.monotonic() + 1)
+        return good
 
     def leave(self):
-        if self.hold(True):
-            print("The line is paused.", flush=True)
         self.client.disconnect()  # after what is still to be sent
         self.client.loop_stop()
 
 
 def pieces(order, field):
     return int(order[field]["value"])
+
+
+def command(order, piece):
+    return str(uuid.uuid5(NAMESPACE, f"{order['id']}/{piece}"))
 
 
 def parse_report(text):
@@ -174,89 +245,206 @@ def job_of(number, text):
     return int(found[2]) if found and found[1] == number else None
 
 
-def book(nabs, order, made):
-    """Report pieces until NABS has `made` of them."""
-    if pieces(order, "completed") > made:
-        raise Stop(f"NABS has {pieces(order, 'completed')} finished pieces, the line only {made}: "
-                   "somebody reported pieces by hand. Compare both before going on")
-    while pieces(order, "completed") < made:
-        order = nabs.report_piece(order)
-        print(f"{order['assembly_order_number']}: {order['completed']['value']} of "
-              f"{order['quantity']['value']}", flush=True)
-    return order
+def booked_since(order, before):
+    """(pieces of the line, pieces somebody else reported) in NABS since it had `before`."""
+    ours = {command(order, piece) for piece in range(1, pieces(order, "completed") + 1)}
+    line = others = seen = 0
+    for completion in order["completions"]:
+        count = pieces(completion, "quantity")
+        seen += count
+        if seen <= before:
+            continue
+        if completion["command_id"] in ours:
+            line += count
+        else:
+            others += count
+    return line, others
 
 
-def make(nabs, line, number):
-    order = nabs.order(number)
-    number = order["assembly_order_number"]
-    status = report = None
-    following = False  # the line has taken the job of this run
-    offered = released = None
-    while order["state"] == "open":
+class Run:
+    """One assembly order on the line."""
+
+    def __init__(self, nabs, line, number, anyway=False):
+        self.nabs, self.line, self.anyway = nabs, line, anyway
+        self.order = nabs.find(number)
+        self.number = self.order["assembly_order_number"]
+        self.wanted = None  # what the customer order asked for when this run began
+        self.before = None  # what NABS had when the line's job began
+        self.good = 0
+        self.checked = 0.0
+        self.broker = self.status = None
+        self.quiet_since = time.monotonic()
+
+    def look(self, first=False):
+        """Read the orders again; stop when a person changed them."""
+        self.order = self.nabs.order(self.order)
+        self.by_hand()
+        sales, wanted, siblings = self.nabs.customer_order(self.order)
+        self.checked = time.monotonic()
+        name = f"Kundenauftrag {sales.get('order_number') or self.order['sales_order_number']}"
+        if sales["status"] == "cancelled" or self.order["state"] == "cancelled":
+            raise Stop(f"Der {name} ist storniert. Für {self.number} wird nichts mehr gefertigt. Bitte im Büro "
+                       "klären, was mit den gefertigten Stücken geschieht, und die Linie leeren (im Simulator "
+                       "Stop, dann Play).")
+        planned = [(item["assembly_order_number"],
+                    pieces(item, "completed" if item["state"] == "cancelled" else "quantity"))
+                   for item in siblings]
+        total = sum(count for _, count in planned)
+        orders = " und ".join(f"{number} über {count}" for number, count in planned)
+        together = f", zusammen {total}" if len(planned) > 1 else ""
+        if first:
+            self.wanted = wanted
+            if wanted is not None and total > wanted and self.order["state"] == "open":
+                text = f"Der {name} braucht nur {wanted} Stück, geplant sind mehr: {orders}{together}."
+                if not self.anyway:
+                    raise Stop(f"{text} Bitte im Büro klären. Sollen trotzdem alle gefertigt werden, mit "
+                               "--anyway neu starten.")
+                say(f"{text} Es werden trotzdem alle gefertigt, wie beim Start gewünscht.")
+        elif wanted != self.wanted:
+            raise Stop(f"Der {name} wurde von {self.wanted} auf {wanted or 0} Stück geändert, geplant ist: "
+                       f"{orders}{together}. Bitte im Büro klären, wie viele gefertigt werden sollen, "
+                       "und dann neu starten.")
+
+    def by_hand(self):
+        if self.before is None:
+            return
+        _, others = booked_since(self.order, self.before)
+        if others:
+            raise Stop(f"In NABS wurden {others} Stück von Hand gemeldet, während der Auftrag auf der Linie war. "
+                       "Bitte die fertigen Stücke nachzählen. Hat NABS zu wenig, die fehlenden dort melden. "
+                       f"Danach {CLEAR}")
+
+    def book(self):
+        """Report pieces until NABS has all the line made."""
+        while (done := booked_since(self.order, self.before)[0]) < self.good:
+            self.by_hand()
+            try:
+                self.order = self.nabs.report_piece(self.order, self.before + done + 1)
+            except Refused as refusal:
+                self.look()  # a cancelled or changed order says more than the refusal
+                if refusal.missing:
+                    names = {item["sku"]: item["name"] for item in self.order["components"]}
+                    parts = ", ".join(f"{amount(item)} × {names.get(item['sku'], '')} ({item['sku']})"
+                                      for item in refusal.missing)
+                    raise Stop(f"Für das nächste Stück fehlen Teile: {parts}. Bitte die Teile in NABS als "
+                               "Wareneingang buchen und dann neu starten.") from refusal
+                raise Stop(f"NABS hat das Stück nicht angenommen: {refusal}. Bitte im Büro klären und dann neu "
+                           "starten.") from refusal
+            say(f"{self.number}: {self.order['completed']['value']} von {self.order['quantity']['value']} Stück")
+        self.by_hand()
+
+    def hear(self):
+        """The next message of the line, at most a second's wait; the line's report if it is one."""
         try:
-            kind, text = line.messages.get(timeout=1)
+            kind, text = self.line.messages.get(timeout=0.5)
         except queue.Empty:
-            kind = text = None
-        if kind == "status" and text != status:
-            status = text
-            print(f"Line: {status}", flush=True)
-        elif kind == "Report":
-            report = parse_report(text)
-        if report is None:
-            continue
-        name, good, state = report
-        before = job_of(number, name)
-        line.busy = before is not None and state in ("running", "held")
-        if before is not None:
-            order = book(nabs, order, before + good)
-            if line.busy:
-                following = True
-                # Everything is booked, so it may go on. Ask again if a message was lost.
-                if state == "held" and order["state"] == "open" and (
-                        released is None or time.monotonic() - released >= START_AGAIN_SECONDS):
-                    released = time.monotonic()
-                    line.hold(False)
+            if self.broker == "there" and self.status is None and time.monotonic() - self.quiet_since > 5:
+                self.status = "silent"
+                say("Die Linie meldet sich nicht. Bitte im Simulator Play drücken und die MQTT-Verbindung prüfen.")
+            return None
+        if kind == "broker" and text != self.broker:
+            lost, self.broker = self.broker == "there", text
+            self.status, self.quiet_since = None, time.monotonic()
+            if text == "gone":
+                say("Der Broker (Vermittler zwischen Programm und Linie) ist nicht erreichbar."
+                    + (" Die Linie pausiert nach wenigen Sekunden von selbst." if lost else "")
+                    + " Bitte den Broker starten (docker compose up -d). Danach geht es von selbst weiter.")
+        elif kind == "status" and text != self.status:
+            self.status = text
+            say("Die Linie ist verbunden." if text == "running" else
+                "Die Linie ist aus. Bitte im Simulator Play drücken.")
+        return parse_report(text) if kind == "Report" else None
+
+    def make(self):
+        self.look(first=True)
+        report = offered = None
+        following = False  # the line has taken the job of this run
+        while self.order["state"] == "open":
+            report = self.hear() or report
+            if time.monotonic() - self.checked >= CHECK_SECONDS:
+                self.look()
+            if report is None:
                 continue
-            if following and order["state"] == "open":
-                raise Stop("The line is done, but the order still has open pieces")
-        if status != "running" or order["state"] != "open":
-            continue
-        if state == "running":
-            raise Stop(f"The line is busy with {name}")
-        if state == "held":
-            raise Stop(f"The line is paused with unfinished pieces of {name}. Go on with that order, or "
-                       "clear the line with Stop and Play")
-        if following:
-            raise Stop("The line was restarted and forgot its job. "
-                       "Start this program again to make the remaining pieces")
-        # The line is free. Offer the job again if a message was lost; the line takes it once.
-        if offered is None or time.monotonic() - offered >= START_AGAIN_SECONDS:
-            offered = time.monotonic()
-            line.offer(f"{pieces(order, 'open')};{number};{pieces(order, 'completed')}")
-    if order["state"] != "completed":
-        raise Stop(f"{number} is {order['state']}")
-    print(f"{number}: complete", flush=True)
+            name, good, state = report
+            before = job_of(self.number, name)
+            self.line.ours = before is not None and state in ("running", "held")
+            if before is not None:
+                self.before, self.good = before, good
+                self.by_hand()
+                self.book()
+                if self.line.ours:
+                    following = True
+                    if self.status == "running" and self.order["state"] == "open":
+                        self.line.renew()
+                    continue
+            if self.status != "running" or self.order["state"] != "open":
+                continue
+            if state in ("running", "held"):
+                raise Stop(f"Auf der Linie ist noch ein anderer Auftrag ({name.split(';')[1]}). Bitte erst den zu "
+                           "Ende bringen oder die Linie leeren (im Simulator Stop, dann Play).")
+            if following:
+                raise Stop("Die Linie wurde neu gestartet und hat ihren Zähler verloren. NABS hat "
+                           f"{self.order['completed']['value']} Stück. Bitte nachzählen, fehlende Stücke in NABS "
+                           "melden und dann neu starten.")
+            # The line is free. Offer the job again if a message was lost; the line takes it once.
+            if offered is None or time.monotonic() - offered >= OFFER_AGAIN_SECONDS:
+                offered = time.monotonic()
+                self.before = None
+                self.line.offer(f"{pieces(self.order, 'open')};{self.number};{pieces(self.order, 'completed')}")
+        if self.order["state"] != "completed":
+            raise Stop(f"{self.number} ist storniert.")
+        say(f"{self.number}: fertig")
+
+    def standing(self):
+        """Where line and NABS stand once the line has paused."""
+        if self.before is None:
+            return ""
+        good = self.line.settle() if self.line.ours else self.good
+        if good is None:
+            say("Die Linie antwortet nicht. Sie pausiert nach wenigen Sekunden von selbst.")
+        elif self.line.ours:
+            say("Die Linie pausiert.")
+        self.good = max(self.good, good or 0)
+        line, others = booked_since(self.order, self.before)
+        nabs = self.order["completed"]["value"]
+        text = f"Stand: NABS hat {nabs} Stück, die Linie {self.before + self.good}."
+        if others:
+            text += f" In NABS sind {others} von Hand gemeldet."
+        if self.good > line:
+            text += f" {self.good - line} Stück der Linie sind nicht in NABS gebucht."
+        return text
+
+
+def amount(item):
+    quantity = item["quantity"]
+    return quantity["value"] if isinstance(quantity, dict) else quantity
 
 
 def main():
-    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
+    arguments = sys.argv[1:]
+    anyway = "--anyway" in arguments
+    arguments = [argument for argument in arguments if argument != "--anyway"]
+    if len(arguments) != 1 or arguments[0].startswith("-"):
         sys.exit(__doc__)
     names = ("NABS_URL", "NABS_TOKEN_URL", "NABS_CLIENT_ID", "NABS_CLIENT_SECRET", "NABS_TENANT",
              "NABS_ORGANIZATION")
     missing = [name for name in names if not os.environ.get(name)]
     if missing:
-        sys.exit("Set " + ", ".join(missing))
+        sys.exit("Bitte setzen: " + ", ".join(missing))
+    line = Line(os.environ.get("MQTT_HOST", "127.0.0.1"),
+                int(os.environ.get("MQTT_PORT", "1883")), os.environ.get("MQTT_TOPIC", "oip"))
+    run = None
     try:
-        line = Line(os.environ.get("MQTT_HOST", "127.0.0.1"),
-                    int(os.environ.get("MQTT_PORT", "1883")), os.environ.get("MQTT_TOPIC", "oip"))
-        try:
-            make(Nabs(os.environ, line), line, sys.argv[1])
-        finally:
-            line.leave()
-    except Stop as reason:
-        sys.exit(str(reason))
-    except KeyboardInterrupt:
-        sys.exit("Stopped. Start again with the same order to go on")
+        run = Run(Nabs(os.environ, line), line, arguments[0], anyway)
+        run.make()
+    except (Stop, Refused, KeyboardInterrupt) as reason:
+        text = ("Beendet. Zum Weitermachen mit demselben Auftrag neu starten."
+                if isinstance(reason, KeyboardInterrupt) else
+                f"NABS hat abgelehnt: {reason}. Bitte im Büro klären." if isinstance(reason, Refused) else
+                str(reason))
+        sys.exit("\n".join(filter(None, (run and run.standing(), text))))
+    finally:
+        line.leave()
 
 
 if __name__ == "__main__":

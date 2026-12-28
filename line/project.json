@@ -3,5 +3,5 @@
   "name": "Virtual Factory",
   "scene": "scene.json",
   "program": ["plc/program.st"],
-  "tests": ["tests/order.test.json", "tests/hold.test.json"]
+  "tests": ["tests/order.test.json", "tests/release.test.json"]
 }

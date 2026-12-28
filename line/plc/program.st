@@ -1,12 +1,14 @@
 (* An assembly line: a carrier stops at two robots, each fits one part, the counting eye counts the
    finished unit. One job at a time. Order is "<units to make>;<name of the job>", for example
    "6;AO-00000007;4". The line takes a new Order when it is free; the same one again changes
-   nothing. Hold pauses a job: belts and feeders stop, a robot finishes its move and starts no other.
+   nothing. The line works only while Release is above 0 and changes at least every 5 seconds.
+   Otherwise the job is held: belts and feeders stop, a robot finishes its move and starts no other;
+   the count stays.
    Report says "<order>;<good units>;<state>" with the state idle, running, held or done.
    Each is one variable, so a count is never read together with another job's name. *)
 VAR_INPUT
   Order : STRING;
-  Hold : BOOL;
+  Release : DINT;
   Eye : BOOL;
   AtStation1, AtStation2 : BOOL;
   PartAReady, PartBReady : BOOL;
@@ -27,6 +29,8 @@ VAR
   Fitted1, Fitted2, Station2Taken : BOOL;
   Unit, Finished1, Finished2 : R_TRIG;
   Left1, Left2 : F_TRIG;
+  Renewed : DINT;
+  Silence : TON;
   RunOut : TOF;
 END_VAR
 
@@ -44,7 +48,9 @@ IF Unit.Q AND Running THEN
   Running := Good < Target;
 END_IF;
 
-Making := Running AND NOT Hold;
+Silence(IN := Release = Renewed, PT := T#5s);
+Renewed := Release;
+Making := Running AND Release > 0 AND NOT Silence.Q;
 
 (* the last unit still travels to the end *)
 RunOut(IN := Running, PT := T#3s);
