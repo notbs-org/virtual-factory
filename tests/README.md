@@ -1,0 +1,40 @@
+# Tests with several lines
+
+These tests run real simulated lines against a real installation and compare three counts at the end: the
+pieces on the lines, the assembly orders in NABS and the stock with its movements. `bridge.py`
+and the line run unchanged; every line gets its own MQTT topic (`line1`, `line2`, …) and its own speed.
+
+Use a throwaway installation with the demo data, never one with real data: the tests sell, count stock and
+finish orders.
+
+| Case | What happens |
+| --- | --- |
+| `parallel` | Three lines at different speeds, an order each, all from the same stock. One has no parts, the bridge of another is killed and started again; the third must not notice. |
+| `speed` | The same order at 8, 4, 2, 1 and 0.5 times the speed. |
+| `shared` | Two people start the same order on two lines. |
+| `lowered` | The office lowers the order from 10 to 5 pieces while the line runs, then the next order comes. |
+
+## Run
+
+1. Start the broker and set the variables for `bridge.py` as in the [README](../README.md).
+2. Create a second API access for the office and set `OFFICE_CLIENT_ID` and `OFFICE_CLIENT_SECRET`. Its role needs
+   `inventory.reservation.read`, `inventory.stock-correction.write`, `inventory.warehouse-stock.read`,
+   `inventory.warehouse-stock.journal.read`, `manufacturing.assembly-order.create`,
+   `manufacturing.assembly-order.read`, `manufacturing.plan.read`, `master-data.article.read`,
+   `master-data.company-profile.read`, `master-data.partner.read`, `sales.order.confirm`,
+   `sales.order.draft.create`, `sales.order.read`, `sales.quotation.convert`, `sales.quotation.draft.write`,
+   `sales.quotation.issue`, `sales.quotation.read` and `sales.quotation.record-decision`.
+3. Start Open Industry Project's development server (`npm run dev -- --port 5199`) and the lines, here three
+   at half, normal and double speed. This needs [Playwright](https://playwright.dev/).
+
+   ```sh
+   node tests/lines.mjs 0.5 1 2
+   ```
+
+4. Run a case. It ends with `AGREE` or `DIFFERENT`.
+
+   ```sh
+   python3 tests/run.py parallel
+   ```
+
+Results are in the reports in [docs](../docs).

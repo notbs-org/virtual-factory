@@ -237,7 +237,8 @@ smoothed as well. The cases
 
 ### Missing in NABS
 
-1. **An assembly order cannot be made smaller.** If the customer wants 5 instead of 10 and 3 are finished,
+1. **An assembly order cannot be made smaller.** *Since 2026.12.28.8 it can,
+   [see below](#lowering-an-assembly-order-and-several-lines-with-nabs-2026122811).* If the customer wants 5 instead of 10 and 3 are finished,
    nobody can tell NABS to stop at 5. A person can only let all 10 be made (`--anyway`), or report the
    remaining 2 by hand and leave the order open with 5 pieces.
 2. **A finished piece cannot be taken back.** A piece reported by hand by mistake stays in the assembly
@@ -284,3 +285,30 @@ With only 15 m of cable, enough for 6.39 pieces, line and NABS both stop at 6 (A
 
 The wording of measured quantities ("8,45 m Steuerleitung") was smoothed after these runs and checked with
 stand-ins.
+
+## Lowering an assembly order and several lines, with NABS 2026.12.28.11
+
+Bridge and line unchanged. Except for the first, the cases are in [`tests`](../tests/README.md) and can be repeated.
+
+| Case | Line | NABS | Stock and movements | |
+|---|---|---|---|---|
+| Customer order 10 → 5 after 3 pieces, then the office lowers the assembly order to 5 (AO-00000003) | 5 | 5, completed | exact | The bridge stops until the assembly order is lowered. NABS frees the parts of the other 5 at once. |
+| Assembly order lowered to 5 while the line runs (AO-00000004, AO-00000017) | 5 | 5, completed | exact | The bridge notices by itself and the line stops at 5. |
+| Three lines at 0.5, 1 and 2 times the speed (AO-00000019 to 21) | 4, 3, 10 | 4, 3, 10 | exact | Line 2 had parts for 3 of 6 and stopped there. The bridge of line 3 was killed after 4 pieces and started again. Line 1 never paused. |
+| One line at 8, 4, 2, 1 and 0.5 times the speed, 5 pieces each (AO-00000022 to 26) | 5 each | 5 each | exact | 8 pauses at 8×, 2 at 4×, none from 2× down |
+| **The same order on two lines** (AO-00000014) | **2 + 5** | **5** | as NABS | parts for 5 of 6 |
+| – again (AO-00000016) | **2 + 6** | **6**, completed | as NABS | both bridges end without an error |
+
+### What we found
+
+1. **The same order on two lines makes pieces nobody counts.** Both lines begin with piece 1, and both
+   bridges book it under the same number, so NABS counts it once. Two pieces were made and their parts used
+   up without a record, and no message says so.
+2. **After lowering, the old job stays on the line.** The line still holds its job of 10 pieces, and the
+   next order starts only after somebody clears it with Stop and Play. The bridge says so.
+3. **From 4× speed on the line pauses now and then**, because the release is renewed every second of real
+   time but lasts 5 seconds of the simulator's time. Nothing is lost or counted twice.
+4. NABS gives newly counted parts to the assembly orders that already wait for them, whichever line they
+   were meant for.
+
+Not tested: lowering an assembly order to exactly what is finished, or cancelling it, while the line runs.
