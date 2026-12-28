@@ -38,8 +38,13 @@ function show(state) {
   latest = state;
   const { phase, connected, plc, frame, counted, seconds } = state;
   showOrder(state.order);
-  el("company").hidden = connected;
-  el("mode").textContent = state.watching ? "Live-Simulation · Nur ansehen" :
+  el("company").hidden = connected && !state.company;
+  el("company").textContent = state.company || "Musterwerk Maschinenbau GmbH · Beispiel";
+  const link = el("open-order");
+  link.hidden = !connected || !state.watching || !state.link?.startsWith("https://");
+  if (!link.hidden) link.href = state.link;
+  else link.removeAttribute("href");
+  el("mode").textContent = state.watching ? (connected ? "NABS live · Nur ansehen" : "Beispiel · Nur ansehen") :
     connected ? "NABS · Live-Auftrag" : "Beispiel · Lokale Buchungen";
   el("status").className = "dot " + (phase === "stopped" ? "warn" : "ok");
   el("status").textContent = labels[phase];
@@ -63,6 +68,9 @@ function show(state) {
   }[phase];
   if (state.watching) {
     el("hint").textContent = phase === "stopped" ? "Die Simulation startet gleich neu." :
+      connected ? (phase === "done" ? "Alle sechs Stück sind in NABS gebucht." :
+        "Die Lichtschranke zählt jedes Stück. Die Bridge bucht es direkt in der NABS-Demofirma.") :
+      state.company === null ? "Beispielbetrieb ohne ERP-Buchungen. Bei Zuschauern verbindet sich die Linie zum nächsten Auftrag mit NABS, sobald die Demo bereit ist." :
       phase === "done" ? "Sechs Stück fertig. Der nächste Beispielauftrag startet automatisch." :
       "Die Linie produziert fortlaufend sechs Stück je Auftrag. Alle Buchungen sind simuliert.";
   }

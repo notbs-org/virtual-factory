@@ -38,8 +38,9 @@ td:last-child{color:#05765e;font-weight:700}td small{display:block;color:#657b85
 #hint{color:#536570;font-size:13px;margin:0 0 14px}
 button{border:none;cursor:pointer;justify-content:center;gap:10px;font:inherit;color:inherit}
 [hidden]{display:none!important}
-#start{background:#006c59;border-radius:9px;color:white;font-weight:650;width:100%;padding:15px}
-#start:hover{background:#005949}#start:disabled{background:#d6e5e3;color:#45625f;cursor:default}
+#open-order{display:block;text-decoration:none;text-align:center}
+#start,#open-order{background:#006c59;border-radius:9px;color:white;font-weight:650;width:100%;padding:15px}
+#start:hover,#open-order:hover{background:#005949}#start:disabled{background:#d6e5e3;color:#45625f;cursor:default}
 .cell{background:#1b2933;border:1px solid #31424d;min-height:535px}
 .bar{gap:12px;padding:12px 17px;border-bottom:1px solid #41525c}
 .bar strong{font-size:16px}.bar span{font-size:13px;color:#adc1cc;margin-right:auto}

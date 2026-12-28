@@ -67,6 +67,35 @@ network. Preserve `Host`, disable buffering on `/events`, limit concurrent strea
 allow only GET and HEAD. The server rejects `POST /start` in this mode. The regular
 Compose file remains local with a manual start button.
 
+## Broadcasting a disposable NABS company
+
+This opt-in mode **creates real sales orders, reservations and completions** in
+`Virtual Factory GmbH`. Use a separate synthetic organization with a single writer,
+a customer, BG-4004, its released three-component BOM and sufficient opening stock.
+Never use a production account. The regular local commands above remain independent.
+
+* Run `python -m live.broadcast --demo-organization UUID` on the private cell network.
+  The worker has no web listener. Mount `/access` read-only with `ca.pem` and a private
+  `company.json` containing `tenant`, `organization`, `company`, `customer` (UUID),
+  `url` (HTTPS origin), `token_url`, `client_id` and `client_secret`. Restrict this
+  client to this company and the five bridge permissions plus `master-data.partner.read`,
+  `master-data.company-profile.read`, `sales.order.draft.create`, `sales.order.confirm`,
+  `manufacturing.assembly-order.create`. Optional `--upstream host:port` selects a
+  private TLS endpoint while verifying the original server name.
+* Mount a persistent writable `/state` for the worker alone. Each order has stable
+  command IDs. After an interruption it checks the last counted piece against NABS
+  before resuming. Unexplained differences or another open assembly block new work.
+  Preserve the journal through restarts. A fresh seed must use a new customer UUID.
+* Run `python -m live.server --relay-host factory.example.org` in a separate container
+  behind the same HTTP restrictions as the example. Give it no ERP access or broker
+  network. Share two small memory-backed directories: `/feed` (only the worker writes)
+  and `/audience` (only the relay writes). A current viewer heartbeat permits one shared
+  lot at a time. The order link expects the demo login to handle `/?factory=UUID`.
+* Without viewers the current lot finishes, then synthetic orders run. An outage
+  also selects examples until reconciliation succeeds. Before maintenance create
+  `/access/drain` from the host, wait for an exclusive lock on `/state/production.lock`
+  and verify the journal is closed. Remove the marker after checking the new grant.
+
 ## Sources and licenses
 
 The [Dockerfile](../live/Dockerfile) pins the sources. The web server exposes the

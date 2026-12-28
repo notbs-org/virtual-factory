@@ -3,12 +3,15 @@ import http.client
 import http.server
 import json
 import threading
+import tempfile
 import unittest
-from unittest.mock import patch
+from pathlib import Path
+from unittest.mock import patch, Mock
 
 import bridge
 from live.orders import DisplayRun, Example, each, summary
 from live.server import Factory, Handler
+from live.broadcast import Production
 
 
 class Demo(unittest.TestCase):
@@ -85,6 +88,44 @@ class Demo(unittest.TestCase):
             update(counted=6)
             self.assertNotEqual(number, advance())
             self.assertEqual(factory.state["counted"], 0)
+
+    def test_worker_refuses_different_organization_before_login(self):
+        with self.assertRaises(bridge.Stop):
+            Production({"organization": "other"}, None, None, "demo")
+
+    def test_no_sales_order_without_audience_or_during_drain(self):
+        source = Production.__new__(Production)
+        source.env = {"NABS_COMPANY": "Demo"}
+        source.call = Mock(return_value={"legal_name": "Demo"})
+        with tempfile.TemporaryDirectory() as root:
+            source.path = Path(root) / "job.json"
+            for viewers, drain in [(True, True), (False, False)]:
+                with patch("live.broadcast.watching", return_value=viewers), patch("live.broadcast.DRAIN") as d:
+                    d.exists.return_value = drain
+                    self.assertIsNone(source.prepare())
+                    self.assertFalse(source.path.exists())
+        self.assertEqual([c.args for c in source.call.call_args_list], [("/company-profile",)] * 2)
+
+    def test_after_lost_reply_resume_with_only_the_unbooked_pieces(self):
+        source = Production.__new__(Production)
+        source.env = {"NABS_COMPANY": "Demo"}
+        example = self.example
+        order = example.order(None)
+        source.call = Mock(return_value={"legal_name": "Demo"})
+        source.stock, source.parts = example.stock, example.parts
+        source.order = lambda _: dict(example.order(None), sales_order_id="sale")
+        source.lot = dict(assembly=order["id"], sales="sale", line="example", created=True)
+        with tempfile.TemporaryDirectory() as root, patch.object(bridge.Nabs, "report_piece") as send:
+            source.path = Path(root) / "job.json"
+            source.checkpoint(counted=1)
+            send.side_effect = lambda o, n: dict(example.report_piece(o, n), sales_order_id="sale")
+            self.assertEqual(source.prepare()["completed"], each(1))
+            self.assertEqual(source.prepare()["completed"], each(1))
+            self.assertEqual(send.call_count, 1)
+            source.checkpoint(counted=4)
+            with self.assertRaises(bridge.Stop):
+                source.prepare()
+            self.assertEqual(send.call_count, 1)
 
 
 if __name__ == "__main__":

@@ -44,6 +44,7 @@ class Factory:
         self.serial = 0
         self.order = order
         self.sequence = 0
+        self.viewers = 0
         example = Example("AO-00000003")
         self.state = dict(connected=bool(order), watching=bool(example_host), phase="idle", counted=0, seconds=0,
                           order=None if order else summary(example, example.order(None)))
@@ -83,6 +84,30 @@ class Factory:
             self.worker(self.prepare())
             if self.state["phase"] == "stopped":
                 time.sleep(10)
+
+    def relay(self):
+        """One-way snapshots. The only feedback is the presence of SSE viewers."""
+        snapshot = Path("/feed/live.json")
+        audience = Path("/audience/present")
+        last = None
+        while True:
+            with self.lock:
+                viewers = self.viewers
+            if viewers:
+                audience.touch()
+            else:
+                audience.unlink(missing_ok=True)
+            try:
+                stamp = snapshot.stat().st_mtime_ns
+                if time.time_ns() - stamp > 12_000_000_000:
+                    raise TimeoutError
+                if stamp != last:
+                    self.update(**json.loads(snapshot.read_bytes()))
+                    last = stamp
+            except (OSError, ValueError):
+                if self.state["phase"] != "stopped":
+                    self.update(phase="stopped", link=None)
+            time.sleep(0.06 if viewers else 0.4)
 
     def worker(self, number):
         try:
@@ -139,6 +164,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         factory = self.server.factory
         last = -1
         self.connection.settimeout(10)
+        with factory.lock:
+            factory.viewers += 1
         try:
             while True:
                 with factory.lock:
@@ -147,6 +174,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(event if changed else b": keepalive\n\n")
         except OSError:
             pass
+        finally:
+            with factory.lock:
+                factory.viewers -= 1
 
     def do_POST(self):
         if self.server.factory.example_host:
@@ -164,8 +194,10 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--order", help="Book this assembly order in a synthetic NABS company")
     mode.add_argument("--example-host", help="Serve only the in-memory example behind an HTTPS proxy")
+    mode.add_argument("--relay-host", help="Serve read-only worker snapshots behind an HTTPS proxy")
     args = parser.parse_args()
-    if args.example_host and not re.fullmatch(r"(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}", args.example_host):
+    host = args.relay_host or args.example_host
+    if host and not re.fullmatch(r"(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}", host):
         parser.error("Expected a DNS name without scheme, path or port")
     if args.order:
         if not re.fullmatch(r"AO-[0-9]{8,}", args.order):
@@ -175,7 +207,7 @@ def main():
             if not os.getenv(key) or (key.endswith("URL") and not os.environ[key].startswith("https://")):
                 parser.error(f"Check {key}")
     with http.server.ThreadingHTTPServer(("0.0.0.0", 8090), Handler) as server:
-        server.factory = Factory(args.order, args.example_host)
+        server.factory = Factory(args.order, host)
         if args.order:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             confirm = input(f"Real stock movements! Type {args.order} to start, or Enter to exit: ")
@@ -184,8 +216,9 @@ def main():
             server.factory.start()
             threading.Event().wait()
         else:
-            if args.example_host:
-                threading.Thread(target=server.factory.broadcast, daemon=True).start()
+            if host:
+                target = server.factory.relay if args.relay_host else server.factory.broadcast
+                threading.Thread(target=target, daemon=True).start()
             server.serve_forever()
 
 
