@@ -6,9 +6,10 @@ An experiment: a simulated production line makes the pieces of an assembly order
 The line runs in the browser in the [Open Industry Project](https://www.openindustryproject.org/)
 simulator. This is an independent demonstration, not affiliated with or endorsed by that project.
 
-![Left: the assembly order in NABS with its finished pieces. Right: the simulated cell, where two robots fit parts to carriers on the conveyor.](screenshot.jpg)
+[![Video. Left: the assembly order in NABS with its finished pieces. Right: the simulated cell, where two robots fit parts to carriers on the conveyor.](screenshot.jpg)](video.mp4)
 
-*Synthetic data; both sides show the same running order.*
+*[Watch the video](video.mp4) (73 seconds): an order for six pieces from start to finish. Synthetic data; the right
+side is the simulator's replay of the same run.*
 
 ```
 NABS  <-- HTTPS -->  bridge.py  <-- MQTT -->  simulated line and PLC
