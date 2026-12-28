@@ -83,7 +83,7 @@ class DisplayRun(bridge.Run):
     def hear(self):
         if not self.cell.thread.is_alive() or time.monotonic() - self.cell.last > 8:
             raise bridge.Stop("Die Simulation antwortet nicht mehr. Zähler und Auftrag prüfen.")
-        if isinstance(self.nabs, Example) and time.monotonic() - self.started > 150:
+        if (isinstance(self.nabs, Example) or getattr(self.nabs, "automatic", False)) and time.monotonic() - self.started > 150:
             raise bridge.Stop("Die Beispielzelle hat den Auftrag nicht rechtzeitig abgeschlossen.")
         return super().hear()
 
@@ -106,16 +106,31 @@ class DisplayRun(bridge.Run):
 def produce(number, connected, update, next_example=None):
     if connected and next_example:
         raise ValueError("Only in-memory orders can repeat")
+
+    def select(line):
+        nonlocal number
+        if not number:
+            number = next_example()
+        source = Connected(os.environ, line) if connected else Example(number)
+        current, number = number, None
+        return current, source
+
+    run_cell(select, update, 60 if next_example else 1)
+
+
+def run_cell(select, update, batches=60):
+    """Only the local scheduler chooses the next job, after the previous run ended."""
     # One cell and one bridge use this topic for the lifetime of the simulator.
     host = "broker"
     topic = "factory/" + uuid.uuid4().hex
     began = 0
     elapsed = 0
+    number = None
 
     def publish(report, frame, seconds):
         nonlocal elapsed
         parsed = bridge.parse_report(report)
-        if parsed:
+        if parsed and number:
             job, good, state = parsed
             offset = bridge.job_of(number, job)
             if job and offset is None:
@@ -129,23 +144,20 @@ def produce(number, connected, update, next_example=None):
         if not cell.ready.wait(timeout=35):
             raise bridge.Stop("OIP oder MQTT ist nicht bereit.")
         # Reuse the warm cell across lots. Periodically discard the Core replay history.
-        for batch in range(60):
+        for _ in range(batches):
             line = bridge.Line(host, 1883, topic)
             try:
-                source = Connected(os.environ, line) if connected else Example(number)
+                chosen, source = select(line)
+                cell.number = number = chosen
                 run = DisplayRun(source, line, number, cell, update)
                 update(phase="running")
                 run.make()
             finally:
                 line.pause()
                 line.leave()
-            if next_example:
-                update(phase="done")
+            update(phase="done")
             time.sleep(3)  # let the last carrier leave the counting eye
-            if not next_example or batch == 59:
-                return
+            number = None
             began = elapsed
-            number = next_example()
-            cell.number = number
     finally:
         cell.close()

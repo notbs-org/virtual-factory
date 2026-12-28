@@ -108,7 +108,7 @@ class Cell:
     def receive(self, client, _, message):
         name = message.topic.rsplit("/", 1)[-1]
         text = message.payload.decode("ascii", errors="replace")
-        if name == "Order" and re.fullmatch(r"[1-9]\d*;" + re.escape(self.number) + r";\d+", text):
+        if name == "Order" and self.number and re.fullmatch(r"[1-9]\d*;" + re.escape(self.number) + r";\d+", text):
             self.inputs.put((name, text))
         elif name == "Release" and re.fullmatch(r"\d{1,9}", text):
             self.inputs.put((name, int(text)))
