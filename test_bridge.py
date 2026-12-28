@@ -24,7 +24,9 @@ import paho.mqtt.client as mqtt
 
 HERE = pathlib.Path(__file__).parent
 ORDER = "0b6f3c4e-8f57-4a43-9d6c-53c4d3a1c001"
+SALES = "0b6f3c4e-8f57-4a43-9d6c-53c4d3a1c002"
 NUMBER = "AO-00000007"
+SILENCE = 2  # seconds without a renewal until the line pauses; 5 in program.st
 
 
 def free_port():
@@ -40,16 +42,26 @@ class Nabs(http.server.ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.quantity, self.commands, self.lose, self.refuse = quantity, {}, 0, None
         self.away = False
+        self.wanted, self.status = quantity, "confirmed"
         self.token, self.lock = 0, threading.Lock()
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def view(self):
         done = sum(self.commands.values())
+        cancelled = self.status == "cancelled"
         return {"id": ORDER, "assembly_order_number": NUMBER,
-                "state": "open" if done < self.quantity else "completed",
+                "state": "cancelled" if cancelled else "open" if done < self.quantity else "completed",
+                "sales_order_id": SALES, "sales_order_number": "SO-00000003", "line_id": "line",
+                "components": [{"sku": "SPR-1", "name": "Feder"}],
+                "completions": [{"command_id": command, "quantity": {"value": str(count), "unit": "EA"}}
+                                for command, count in self.commands.items()],
                 "quantity": {"value": str(self.quantity), "unit": "EA"},
                 "completed": {"value": str(done), "unit": "EA"},
-                "open": {"value": str(self.quantity - done), "unit": "EA"}}
+                "open": {"value": str(0 if cancelled else self.quantity - done), "unit": "EA"}}
+
+    def sales(self):
+        return {"id": SALES, "order_number": "SO-00000003", "status": self.status,
+                "lines": [{"id": "line", "quantity": {"value": str(self.wanted), "unit": "EA"}}]}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -70,8 +82,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
-        if self.allowed():
-            self.answer(200, {"items": [self.server.view()], "next_after": None})
+        with self.server.lock:
+            if self.server.away:
+                return self.answer(503, {})
+            if not self.allowed():
+                return None
+            if self.path == f"/v1/sales/orders/{SALES}":
+                return self.answer(200, self.server.sales())
+            if self.path == f"/v1/manufacturing/assembly-orders/{ORDER}":
+                return self.answer(200, self.server.view())
+            return self.answer(200, {"items": [self.server.view()], "next_after": None})
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
@@ -102,15 +122,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 class Line:
-    """program.st with a part every 0.15 s, published like OIP does."""
+    """program.st with a part every 0.6 s, published like OIP does."""
 
     def __init__(self, port):
-        self.port, self.made = port, 0
+        self.port, self.made, self.pace = port, 0, 0.6
         self.lock = threading.Lock()
         self.reset()
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         self.client.on_connect = self.connected
         self.client.on_message = self.written
+        self.client.will_set("oip/status", "offline", retain=True)
         self.client.reconnect_delay_set(1, 1)
         self.client.connect_async("127.0.0.1", port)
         self.client.loop_start()
@@ -118,10 +139,15 @@ class Line:
         threading.Thread(target=self.work, daemon=True).start()
 
     def reset(self):
-        self.job, self.target, self.good, self.running, self.hold = "", 0, 0, False, False
+        self.job, self.target, self.good, self.running = "", 0, 0, False
+        self.release, self.renewed = 0, 0.0
+
+    @property
+    def held(self):
+        return not self.release or time.monotonic() - self.renewed > SILENCE
 
     def publish(self):
-        state = ("held" if self.hold else "running") if self.running else "done" if self.job else "idle"
+        state = ("held" if self.held else "running") if self.running else "done" if self.job else "idle"
         self.client.publish("oip/tags/Report", f"{self.job};{self.good};{state}", retain=True)
 
     def connected(self, client, *_):
@@ -133,8 +159,9 @@ class Line:
     def written(self, _client, _data, message):
         order = message.payload.decode()
         with self.lock:
-            if message.topic.endswith("/Hold"):
-                self.hold = order == "true"
+            if message.topic.endswith("/Release"):
+                if int(order) != self.release:
+                    self.release, self.renewed = int(order), time.monotonic()
                 return self.publish()
             if not self.running and order != self.job:
                 self.job, self.target = order, int(order.split(";")[0])
@@ -143,9 +170,11 @@ class Line:
 
     def work(self):
         while self.working:
-            time.sleep(0.15)
+            time.sleep(self.pace)
             with self.lock:
-                if self.running and not self.hold:
+                if self.running and self.held:
+                    self.publish()
+                elif self.running:
                     self.good += 1
                     self.made += 1
                     self.running = self.good < self.target
@@ -190,10 +219,10 @@ class Exactly(unittest.TestCase):
         self.broker = subprocess.Popen(["mosquitto", "-c", self.config.name],
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    def bridge(self):
+    def bridge(self, *arguments):
         url = f"http://127.0.0.1:{self.nabs.server_port}"
         process = subprocess.Popen(
-            [sys.executable, "-u", HERE / "bridge.py", "7"], text=True,
+            [sys.executable, "-u", HERE / "bridge.py", "7", *arguments], text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             env=os.environ | {"NABS_URL": url, "NABS_TOKEN_URL": url + "/token",
                               "NABS_CLIENT_ID": "test", "NABS_CLIENT_SECRET": "test",
@@ -210,11 +239,19 @@ class Exactly(unittest.TestCase):
             time.sleep(0.02)
 
     def assertPaused(self):
-        self.until(lambda: self.line.hold)
+        self.until(lambda: self.line.held)
         made = self.line.made
         time.sleep(0.6)
         self.assertEqual(self.line.made, made)
-        self.assertLess(made, 10)
+        self.assertLess(made, self.nabs.quantity)
+
+    def stopped(self, process):
+        """It ended for a person to decide, the line stands; what it said."""
+        output, _ = process.communicate(timeout=25)
+        self.assertNotEqual(process.returncode, 0, output)
+        self.assertPaused()
+        self.assertNotRegex(output, r"Traceback|Errno|\b[45]\d\d\b")
+        return output
 
     def finished(self, process, made=10):
         output, _ = process.communicate(timeout=40)
@@ -222,6 +259,7 @@ class Exactly(unittest.TestCase):
         self.assertEqual(sum(self.nabs.commands.values()), 10, output)
         self.assertEqual(len(self.nabs.commands), 10, output)
         self.assertEqual(self.line.made, made, output)
+        return output
 
     def test_undisturbed(self):
         self.finished(self.bridge())
@@ -242,31 +280,42 @@ class Exactly(unittest.TestCase):
         self.assertPaused()
         self.finished(self.bridge())
 
-    def test_bridge_is_away_until_the_line_is_done(self):
-        """Broker and bridge are gone together, so nothing can pause the line."""
-        process = self.bridge()
-        self.until(lambda: len(self.nabs.commands) >= 2)
-        self.end(self.broker)
-        self.end(process)
-        self.until(lambda: self.line.good == 10)
-        self.start_broker()
-        self.finished(self.bridge())
-
     def test_line_pauses_while_nabs_is_away(self):
         process = self.bridge()
         self.until(lambda: len(self.nabs.commands) >= 3)
         self.nabs.away = True
         self.assertPaused()
+        time.sleep(3)
         self.nabs.away = False
-        self.finished(process)
+        output = self.finished(process)
+        self.assertEqual(output.count("NABS ist nicht erreichbar"), 1, output)
+        self.assertEqual(output.count("NABS ist wieder da"), 1, output)
 
-    def test_broker_restarts(self):
+    def test_line_pauses_while_the_broker_is_away(self):
         process = self.bridge()
-        self.until(lambda: len(self.nabs.commands) >= 3)
+        self.until(lambda: len(self.nabs.commands) >= 1)
+        self.nabs.quantity = 60  # so that the line cannot finish before it notices
+        self.line.target = 60
         self.end(self.broker)
-        time.sleep(0.5)
+        self.assertPaused()
+        made = self.line.made
         self.start_broker()
-        self.finished(process)
+        self.until(lambda: self.line.made > made)
+        self.until(lambda: len(self.nabs.commands) > made)
+        self.end(process)
+        output = process.stdout.read()
+        self.assertEqual(output.count("Der Broker"), 1, output)
+        self.assertNotIn("Linie ist aus", output)
+
+    def test_line_is_off(self):
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 1)
+        self.line.client.publish("oip/status", "offline", retain=True)
+        time.sleep(4)
+        self.end(process)
+        output = process.stdout.read()
+        self.assertEqual(output.count("Die Linie ist aus"), 1, output)
+        self.assertNotIn("Der Broker", output)
 
     def test_answers_and_tokens_are_lost(self):
         process = self.bridge()
@@ -281,41 +330,63 @@ class Exactly(unittest.TestCase):
         self.line.restart()
         output, _ = process.communicate(timeout=20)
         self.assertNotEqual(process.returncode, 0)
-        self.assertIn("restarted", output)
+        self.assertIn("Zähler verloren", output)
         booked, lost = len(self.nabs.commands), self.line.made
         self.finished(self.bridge(), made=lost + 10 - booked)
 
     def test_missing_parts_stop_it(self):
         self.nabs.refuse = {"detail": "Not enough components reserved for 1 pieces: missing 2 SPR-1",
                             "missing": [{"sku": "SPR-1", "quantity": {"value": "2", "unit": "EA"}}]}
-        output, _ = self.bridge().communicate(timeout=20)
-        self.assertIn("missing 2 SPR-1", output)
+        output = self.stopped(self.bridge())
+        self.assertIn("2 × Feder (SPR-1)", output)
         self.assertEqual(self.nabs.commands, {})
-        self.assertPaused()
         self.nabs.refuse = None
         self.finished(self.bridge())
 
     def test_another_order_leaves_the_line_alone(self):
         self.line.written(None, None, mqtt_message("oip/set/Order", "50;AO-00000001;0"))
-        output, _ = self.bridge().communicate(timeout=20)
-        self.assertIn("busy with 50;AO-00000001;0", output)
-        self.assertFalse(self.line.hold)
-        self.line.hold = True
-        with self.line.lock:
-            self.line.publish()
-        output, _ = self.bridge().communicate(timeout=20)
-        self.assertIn("unfinished pieces of 50;AO-00000001;0", output)
-        self.assertTrue(self.line.hold)
+        self.line.written(None, None, mqtt_message("oip/set/Release", "99"))
+        for _ in range(2):  # running, then paused
+            output, _ = self.bridge().communicate(timeout=20)
+            self.assertIn("ein anderer Auftrag (AO-00000001)", output)
+            self.assertEqual(self.line.release, 99)
+            self.until(lambda: self.line.held)
 
-    def test_pieces_reported_by_hand_stop_it(self):
+    def test_a_piece_reported_by_hand_is_not_taken_for_one_of_the_line(self):
         process = self.bridge()
         self.until(lambda: len(self.nabs.commands) >= 2)
         with self.nabs.lock:
-            self.nabs.commands["by-hand"] = 5
-        output, _ = process.communicate(timeout=20)
-        self.assertNotEqual(process.returncode, 0)
-        self.assertIn("by hand", output)
-        self.assertPaused()
+            self.nabs.commands["by-hand"] = 1
+        self.assertIn("1 Stück von Hand", self.stopped(process))
+        made, booked = self.line.made, dict(self.nabs.commands)
+        output = self.stopped(self.bridge())  # started again without a decision
+        self.assertIn("1 Stück von Hand", output)
+        self.assertEqual((self.line.made, self.nabs.commands), (made, booked))
+        self.assertIn(f"NABS hat {len(booked)} Stück, die Linie {made}", output)
+        self.assertNotIn("antwortet nicht", output)
+        self.line.restart()  # counted, and the line cleared
+        self.finished(self.bridge(), made=made + 10 - len(booked))
+
+    def test_customer_order_is_cancelled(self):
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 2)
+        self.nabs.status = "cancelled"
+        self.assertIn("SO-00000003 ist storniert", self.stopped(process))
+
+    def test_customer_order_changes(self):
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 2)
+        self.nabs.wanted = 8
+        self.assertIn("von 10 auf 8 Stück geändert", self.stopped(process))
+        self.assertIn("braucht nur 8 Stück", self.stopped(self.bridge()))
+        self.finished(self.bridge("--anyway"))
+
+    def test_customer_order_grows(self):
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 2)
+        self.nabs.wanted = 12
+        self.assertIn("von 10 auf 12 Stück geändert", self.stopped(process))
+        self.finished(self.bridge())
 
 
 if __name__ == "__main__":

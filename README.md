@@ -28,8 +28,8 @@ You need Docker, Python 3.10 or newer, and a NABS installation with **synthetic 
 assembly order whose components are reserved. Use a test company: finished pieces are booked for real.
 
 1. In NABS, create a role with `manufacturing.assembly-order.read`,
-   `manufacturing.assembly-order.complete`, `inventory.reservation.read` and
-   `master-data.article.read`, and an API access with it ([how](https://github.com/notbs-org/core/blob/main/docs/api-access.md)).
+   `manufacturing.assembly-order.complete`, `inventory.reservation.read`,
+   `master-data.article.read` and `sales.order.read`, and an API access with it ([how](https://github.com/notbs-org/core/blob/main/docs/api-access.md)).
    Copy `.env.example` to `.env` and fill it in.
 2. Start the broker and prepare the bridge and the line:
 
@@ -54,29 +54,38 @@ certificate, set `SSL_CERT_FILE` to its `ca.pem`.
 
 ## When something stops
 
-- **Bridge:** the line pauses. Start the bridge again with the same order and it goes on. A piece is
-  one command with a fixed ID, so it is booked once.
-- **Broker:** nothing can reach the line, so it goes on. The bridge catches up when the broker is back.
-- **NABS:** the line pauses and the bridge repeats the same command until NABS is back. Both then go on.
-- **Line (Stop and Play):** its count is gone, and the bridge ends. Start it again; the line makes the
-  pieces NABS still has open.
-- **A missing component, pieces reported by hand, or a cancelled order:** the bridge ends, says
-  so and pauses the line. It notices when it books the next piece, so one more is finished by then.
-  Start it again with the same order to go on. After a cancelled order, clear the line with Stop and Play.
+The line runs only while the bridge renews its release, once a second. Without it the line pauses by
+itself after 5 seconds and keeps its job and count. The bridge prints, in German, what happened and
+what to do.
 
-[Five tests against a real installation](docs/test-report-2026-12-28.md) show what held and what did
-not before the line could be paused.
+- **NABS or the broker is away:** the line pauses. Both go on by themselves when it is back.
+- **The bridge ends or crashes:** the line pauses. Start the bridge again with the same order. A piece
+  is one command with a fixed ID, so it is booked once.
+- **A component is missing:** the bridge names it and ends. Receive the goods, then start again.
+- **Somebody reported pieces by hand:** the bridge ends, and again at each start, until a person has
+  counted. If NABS has too few, report the missing ones there. Then clear the line with Stop and Play and
+  start again: the line makes what NABS still has open.
+- **The customer order was cancelled or its quantity changed:** the bridge notices within seconds, gives
+  both numbers and ends. If fewer pieces are wanted than planned, only `bridge.py AO-… --anyway` goes on.
+- **The line was cleared (Stop and Play) during an order:** its count is gone, and the bridge ends.
+  Count, then start again.
+
+A unit already at the counting eye may still be counted after the pause. The bridge says so if it is
+not booked. It never changes an order in NABS.
+
+The [test report](docs/test-report-2026-12-28.md) shows each case with a real installation.
 
 ## The line's variables
 
 | Variable | Direction | Meaning |
 |---|---|---|
 | `Order` | to the line | `<parts to make>;<assembly order>;<pieces finished before>`; the same one again changes nothing |
-| `Hold` | to the line | `true` pauses the job, `false` lets it go on |
+| `Release` | to the line | a number that changes at least every 5 seconds lets the line run; `0`, or no change, pauses it |
 | `Report` | from the line | `<order>;<good parts>;<idle\|running\|held\|done>` |
 
 A real PLC that offers these three variables can take the simulator's place. Its safety functions stay
-in the PLC; `Hold` is not one of them. The broker here has no login and listens on this computer only: do not expose it.
+in the PLC; `Release` is not one of
+them. The broker here has no login and listens on this computer only: do not expose it.
 
 ## Check
 

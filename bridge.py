@@ -206,10 +206,13 @@ class Line:
         if self.ours:
             self.client.publish(f"{self.topic}/set/Release", 0)
 
-    def settle(self, seconds=7):
-        """Pause, and how many good pieces the job has once the line stands; None without an answer."""
+    def settle(self, good):
+        """Pause, and how many good pieces the job has once the line stands; None without an answer.
+
+        `good` is what it had if it already stands, else None.
+        """
         self.pause()
-        good, until = None, time.monotonic() + seconds
+        until = time.monotonic() + (7 if good is None else 1)
         while time.monotonic() < until:
             try:
                 kind, text = self.messages.get(timeout=max(0.01, until - time.monotonic()))
@@ -271,9 +274,10 @@ class Run:
         self.wanted = None  # what the customer order asked for when this run began
         self.before = None  # what NABS had when the line's job began
         self.good = 0
+        self.stands = False
         self.checked = 0.0
-        self.broker = self.status = None
-        self.quiet_since = time.monotonic()
+        self.broker = self.status = self.told = None
+        self.quiet_since = time.monotonic()  # when the broker or the line last changed
 
     def look(self, first=False):
         """Read the orders again; stop when a person changed them."""
@@ -310,7 +314,7 @@ class Run:
             return
         _, others = booked_since(self.order, self.before)
         if others:
-            raise Stop(f"In NABS wurden {others} Stück von Hand gemeldet, während der Auftrag auf der Linie war. "
+            raise Stop(f"In NABS wurde{'n' if others > 1 else ''} {others} Stück von Hand gemeldet, während der Auftrag auf der Linie war. "
                        "Bitte die fertigen Stücke nachzählen. Hat NABS zu wenig, die fehlenden dort melden. "
                        f"Danach {CLEAR}")
 
@@ -338,21 +342,24 @@ class Run:
         try:
             kind, text = self.line.messages.get(timeout=0.5)
         except queue.Empty:
-            if self.broker == "there" and self.status is None and time.monotonic() - self.quiet_since > 5:
-                self.status = "silent"
-                say("Die Linie meldet sich nicht. Bitte im Simulator Play drücken und die MQTT-Verbindung prüfen.")
-            return None
+            kind = text = None
+        # A broker that ends says first that the line is gone, so wait before blaming the line.
+        if self.broker == "there" and self.status != "running" and self.told != "off" and (
+                time.monotonic() - self.quiet_since > (5 if self.status is None else 2)):
+            self.told = "off"
+            say("Die Linie ist aus. Bitte im Simulator Play drücken und die MQTT-Verbindung prüfen.")
         if kind == "broker" and text != self.broker:
             lost, self.broker = self.broker == "there", text
-            self.status, self.quiet_since = None, time.monotonic()
+            self.status, self.told, self.quiet_since = None, None, time.monotonic()
             if text == "gone":
                 say("Der Broker (Vermittler zwischen Programm und Linie) ist nicht erreichbar."
                     + (" Die Linie pausiert nach wenigen Sekunden von selbst." if lost else "")
                     + " Bitte den Broker starten (docker compose up -d). Danach geht es von selbst weiter.")
         elif kind == "status" and text != self.status:
-            self.status = text
-            say("Die Linie ist verbunden." if text == "running" else
-                "Die Linie ist aus. Bitte im Simulator Play drücken.")
+            self.status, self.quiet_since = text, time.monotonic()
+            if text == "running" and self.told != "on":
+                self.told = "on"
+                say("Die Linie ist verbunden.")
         return parse_report(text) if kind == "Report" else None
 
     def make(self):
@@ -369,7 +376,7 @@ class Run:
             before = job_of(self.number, name)
             self.line.ours = before is not None and state in ("running", "held")
             if before is not None:
-                self.before, self.good = before, good
+                self.before, self.good, self.stands = before, good, state == "held"
                 self.by_hand()
                 self.book()
                 if self.line.ours:
@@ -399,7 +406,7 @@ class Run:
         """Where line and NABS stand once the line has paused."""
         if self.before is None:
             return ""
-        good = self.line.settle() if self.line.ours else self.good
+        good = self.line.settle(self.good if self.stands else None) if self.line.ours else self.good
         if good is None:
             say("Die Linie antwortet nicht. Sie pausiert nach wenigen Sekunden von selbst.")
         elif self.line.ours:
@@ -409,9 +416,9 @@ class Run:
         nabs = self.order["completed"]["value"]
         text = f"Stand: NABS hat {nabs} Stück, die Linie {self.before + self.good}."
         if others:
-            text += f" In NABS sind {others} von Hand gemeldet."
+            text += f" Davon in NABS von Hand gemeldet: {others}."
         if self.good > line:
-            text += f" {self.good - line} Stück der Linie sind nicht in NABS gebucht."
+            text += f" Von der Linie noch nicht in NABS gebucht: {self.good - line}."
         return text
 
 

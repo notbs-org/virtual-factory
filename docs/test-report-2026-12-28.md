@@ -1,5 +1,11 @@
 # Test report, 28 December 2026
 
+Two rounds on one day. The first found that the line never learns to stop. The bridge and the line were
+then changed, and [the repeat](#the-repeat-the-line-runs-only-with-a-release) passed every case. The
+first round is described first.
+
+## First round
+
 Many small bookings from a machine while people work on the same orders: does NABS keep the count?
 
 **Yes, for the books. Not yet for the shop floor.** No piece was booked twice, and no piece the line
@@ -18,7 +24,7 @@ a cancelled order it built 7 more units that no system knows about.
 | 5a. Serial numbers | passed; built-in parts are not recorded |
 | 5b. 300 pieces | passed, no slowdown; the order file is hard to read |
 
-## Setup
+### Setup
 
 - A fresh NABS installation on one computer with the demo company's synthetic data. Release
   2026.12.28.2 for test 1, updated to 2026.12.28.3 in test 2, then 2026.12.28.3.
@@ -33,7 +39,7 @@ Each comparison has three numbers: **line** (good parts the counting eye counted
 reported finished) and **stock** (movements of the finished article and its components, checked
 against the change in stock).
 
-## 1. Failure during the order
+### 1. Failure during the order
 
 AO-00000004, 10 pieces, release 2026.12.28.2.
 
@@ -47,7 +53,7 @@ AO-00000004, 10 pieces, release 2026.12.28.2.
 |---|---|---|---|---|---|
 | 10 | 10 | +10 | −40 | −10 | −160 |
 
-## 2. Update while the line runs
+### 2. Update while the line runs
 
 AO-00000005, 40 pieces, 2026.12.28.2 → 2026.12.28.3.
 
@@ -62,7 +68,7 @@ AO-00000005, 40 pieces, 2026.12.28.2 → 2026.12.28.3.
 |---|---|---|---|---|---|
 | 40 | 40 | +40 | −160 | −40 | −640 |
 
-## 3. People and machine at the same time
+### 3. People and machine at the same time
 
 Three orders of 10 pieces; each time somebody steps in after piece 3. Expected: the bridge stops and
 names the reason.
@@ -91,7 +97,7 @@ finished, and the line went on to 10: 7 units exist that NABS does not know.
 | b) increased to 12 | 10 | 10 | +10 | −40 | −10 | −160 |
 | c) cancelled | **10** | **3** | +3 | −12 | −3 | −48 |
 
-## 4. Material runs out
+### 4. Material runs out
 
 AO-00000012, 10 pieces, parts reserved for 6.
 
@@ -109,7 +115,7 @@ AO-00000012, 10 pieces, parts reserved for 6.
 | when the bridge stopped | 7 | 6 | +6 | −24 | −6 | −96 |
 | at the end | 10 | 10 | +10 | −40 | −10 | −160 |
 
-## 5. Serial numbers and a large order
+### 5. Serial numbers and a large order
 
 **a) Serial numbers** (AO-00000013, 10 pieces). Each piece got its own number, BG-4002-000003 to
 BG-4002-000012, and its own product file (Produktakte). The two built-in assemblies are serial-numbered
@@ -136,7 +142,7 @@ The pages open in about half a second, but reading them is another matter:
   Quotation, confirmation and the start of assembly are at the very bottom.
 - Each of these entries says "Quelle: Person", although the machine reported it, and names nobody.
 
-## Messages a worker would not understand
+### Messages a worker would not understand
 
 | Message | Where | Problem |
 |---|---|---|
@@ -152,16 +158,17 @@ The pages open in about half a second, but reading them is another matter:
 
 All messages of the bridge and the reasons NABS gives it are English; the screens are German.
 
-## What to do about it
+### What to do about it
 
 In this repository, first to last:
 
 1. **Tell the line to stop** when the bridge stops, and let it pause while NABS is away. This closes the
-   gap in tests 2, 3c and 4. *Done the same day, see below.*
-2. Notice a changed quantity: compare the sales order's quantity, or have NABS say it (below).
-3. Plain messages: one when NABS goes away and one when it is back, without numbers from the program.
+   gap in tests 2, 3c and 4. *Done, see the repeat below.*
+2. Notice a changed quantity: compare the sales order's quantity, or have NABS say it (below). *Done.*
+3. Plain messages: one when NABS goes away and one when it is back, without numbers from the program. *Done.*
 
-For NABS to decide; nothing was changed there:
+For NABS to decide; this repository changes nothing there. Points 1 to 3 came with release 2026.12.28.5,
+point 4 was left out on purpose:
 
 1. What should happen to an open assembly order when its sales order is reduced or increased? At least
    a hint on both records.
@@ -169,25 +176,71 @@ For NABS to decide; nothing was changed there:
 3. Show the API access as the source of a booking instead of "Person".
 4. Point out serial-numbered parts that were built in but not recorded.
 
-## Afterwards: the line can be paused
-
-The bridge now pauses the line (`Hold`) while NABS is away and whenever it ends before the job does; if it is
-killed, the broker does it. Tried on a fresh installation of the same release, each time with 10 pieces:
-
-| Case | Before | Now |
-|---|---|---|
-| Bridge killed after piece 3 | line goes on | paused at 3 for 20 seconds, then 10 made and booked |
-| NABS unreachable for 35 seconds | line goes on | paused at 4, then 10 made and booked, without help |
-| Order cancelled after piece 3 | line makes 10, NABS has 3 | paused at 4, NABS has 3 |
-| Parts for only some of 10 | with parts for 6: line makes 10, NABS has 6 | with parts for 3: paused at 4, NABS has 3; 10 made and booked once the parts were there |
-
-One unit too many remains: the bridge hears of a cancelled order or a missing part only when it books
-the next piece. While the broker is away, nothing can reach the line and it goes on.
-
-## Limits of these tests
+### Limits of these tests
 
 - One run per case, on one computer, with a simulated line. The line itself was never stopped or restarted
   during these orders.
 - The first runs of tests 3a and 3b were repeated because the test script failed; the bridge and NABS
   behaved the same in the first run of 3a, 3b was cut off.
 - Scrap, machine downtime and cycle times were left out on purpose.
+
+## The repeat: the line runs only with a release
+
+What changed here:
+
+- The bridge renews a release once a second. After 5 seconds without one the line pauses by itself and
+  keeps its job and count.
+- The bridge reads the assembly order and the customer order every 3 seconds, not only when it books.
+- It tells its own pieces from those reported by hand, also after a restart.
+- Its messages are in German and say what to do.
+
+Setup as before, on a fresh installation: 2026.12.28.4, updated with the button to 2026.12.28.5 in test 2,
+then 2026.12.28.5. Everything at normal speed, except the last 27 pieces of test 2 at 2×. Orders of 10
+pieces, 40 in test 2. "Parts" means that the components in stock changed by exactly what NABS's finished
+pieces need; this held in every row.
+
+| Case | When the line stands | Line | NABS | Finished article | Parts | Said by the bridge |
+|---|---|---|---|---|---|---|
+| 2. Update (AO-00000003) | paused about a second after NABS closed | 4 | 3 | +3 | exact | NABS away, nothing lost, goes on by itself |
+| – after the update, unaided | | 40 | 40 | +40 | exact | NABS is back |
+| 3a. Reported by hand (AO-00000012) | 2 seconds later | 3 | 4 | +4 | exact | "NABS hat 4 Stück, die Linie 3", one by hand |
+| – started again without counting | does not start | 3 | 4 | +4 | exact | the same again, nothing booked |
+| – counted, line cleared, started | | 9 | 10 | +10 | exact | 9 of the line and 1 by hand |
+| 3b. Reduced to 5 (AO-00000006) | 2 seconds later | 3 | 3 | +3 | exact | "von 10 auf 5 Stück geändert", planned 10 |
+| – started again | does not start | 3 | 3 | +3 | exact | only 5 wanted, 10 planned; ask the office |
+| – started with `--anyway` | | 10 | 10 | +10 | exact | makes all, as asked |
+| 3b. Increased to 12 (AO-00000010) | 2 seconds later | 3 | 3 | +3 | exact | "von 10 auf 12 Stück geändert", planned 10 |
+| – started again | | 10 | 10 | +10 | exact | |
+| 3c. Cancelled (AO-00000008) | 2 seconds later | 3 | 3 | +3 | exact | cancelled; ask the office, clear the line |
+| 4. Parts for 6 of 10 (AO-00000009) | at the next piece | 7 | 6 | +6 | exact | the missing parts by name; 1 piece of the line not booked |
+| – after goods receipt | | 10 | 10 | +10 | exact | |
+| New: bridge killed (AO-00000007) | 4.8 seconds later | 3 | 3 | +3 | exact | |
+| – started again | | 10 | 10 | +10 | exact | |
+| New: broker stopped (AO-00000011) | about 5 seconds later | – | – | – | – | broker away; how to start it; goes on by itself |
+| – broker started, unaided | | 10 | 10 | +10 | exact | the line is connected |
+
+Where line and NABS differ, the bridge gives both numbers. In 3b, NABS now says it too: "Auftragsmenge
+geändert. Der Auftrag braucht nur 5. Darüber hinaus gebaut oder geplant: 5." The completions are one line
+("13:06–13:08 Uhr: 10 Stück").
+
+Two messages were wrong in the first run of the repeat and were corrected: a stopped broker was first
+reported as a line that is off, and a line that already stood as one that does not answer. Some wording was
+smoothed as well. The cases
+3a and "broker stopped" were run again after that; the table shows these runs.
+
+### What remains
+
+- **One unit too many when parts are missing.** The bridge hears of it when it books, so the line has made
+  that unit already. It is reported and booked after the goods receipt.
+- **The 5 seconds are the simulator's time.** At 8× speed the release runs out between two renewals.
+- The API access needs one more permission, `sales.order.read`.
+
+### Missing in NABS
+
+1. **An assembly order cannot be made smaller.** If the customer wants 5 instead of 10 and 3 are finished,
+   nobody can tell NABS to stop at 5. A person can only let all 10 be made (`--anyway`), or report the
+   remaining 2 by hand and leave the order open with 5 pieces.
+2. **A finished piece cannot be taken back.** A piece reported by hand by mistake stays in the assembly
+   order and in stock; only a stock correction is possible.
+3. **Reasons for a refusal are in English only.** The bridge words missing parts, cancelled and changed
+   orders itself; any other reason reaches the worker in English.
