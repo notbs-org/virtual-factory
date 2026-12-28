@@ -1,60 +1,70 @@
 {
-  "name": "Makes exactly the ordered parts, and the same order again makes no more",
-  "duration": 25,
-  "inputs": [
-    {
-      "at": 0.5,
-      "tag": "Order",
-      "value": {
-        "text": "3;AO-00000007;0"
-      }
-    },
-    {
-      "at": 18,
-      "tag": "Order",
-      "value": {
-        "text": "3;AO-00000007;0"
-      }
-    }
-  ],
-  "checks": [
-    {
-      "at": 0.3,
-      "tag": "Report",
-      "equals": {
-        "text": ";0;idle"
-      }
-    },
-    {
-      "at": 1,
-      "tag": "Report",
-      "equals": {
-        "text": "3;AO-00000007;0;0;running"
-      }
-    },
-    {
-      "at": 17,
-      "tag": "Report",
-      "equals": {
-        "text": "3;AO-00000007;0;3;done"
-      }
-    },
-    {
-      "at": 25,
-      "tag": "Report",
-      "equals": {
-        "text": "3;AO-00000007;0;3;done"
-      }
-    },
-    {
-      "at": 25,
-      "tag": "Supplied",
-      "equals": 3
-    },
-    {
-      "at": 25,
-      "tag": "BeltRun",
-      "equals": false
-    }
-  ]
+ "name": "Makes exactly the ordered units, and the same order again makes no more",
+ "duration": 60,
+ "inputs": [
+  {
+   "at": 0.5,
+   "tag": "Order",
+   "value": {
+    "text": "3;AO-00000007;0"
+   }
+  },
+  {
+   "at": 50,
+   "tag": "Order",
+   "value": {
+    "text": "3;AO-00000007;0"
+   }
+  }
+ ],
+ "checks": [
+  {
+   "at": 0.3,
+   "tag": "Report",
+   "equals": {
+    "text": ";0;idle"
+   }
+  },
+  {
+   "at": 1,
+   "tag": "Report",
+   "equals": {
+    "text": "3;AO-00000007;0;0;running"
+   }
+  },
+  {
+   "at": 48,
+   "tag": "Report",
+   "equals": {
+    "text": "3;AO-00000007;0;3;done"
+   }
+  },
+  {
+   "at": 60,
+   "tag": "Report",
+   "equals": {
+    "text": "3;AO-00000007;0;3;done"
+   }
+  },
+  {
+   "at": 60,
+   "tag": "Carriers",
+   "equals": 3
+  },
+  {
+   "at": 60,
+   "tag": "PartsA",
+   "equals": 3
+  },
+  {
+   "at": 60,
+   "tag": "PartsB",
+   "equals": 3
+  },
+  {
+   "at": 60,
+   "tag": "Belt1Run",
+   "equals": false
+  }
+ ]
 }

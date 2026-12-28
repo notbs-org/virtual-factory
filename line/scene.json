@@ -1,25 +1,638 @@
 {
-  "version": 4,
-  "parts": [
-    {
-      "id": "belt", "type": "part", "packageId": "oip.belt-conveyor", "name": "Belt",
-      "position": [0, 0.8, 0], "rotationY": 0,
-      "params": { "standHeight": 0.8, "speed": 1, "runTag": "BeltRun" }
-    },
-    {
-      "id": "infeed", "type": "part", "packageId": "oip.box-spawner", "name": "Part source",
-      "position": [0.4, 1.3, 0], "rotationY": 0,
-      "params": { "boxesPerMinute": 20, "runTag": "Infeed", "countTag": "Supplied" }
-    },
-    {
-      "id": "eye", "type": "part", "packageId": "oip.diffuse-sensor", "name": "Counting eye",
-      "position": [2.5, 0.78, -0.819], "rotationY": 0,
-      "params": { "maxRange": 1.564, "tag": "Eye" }
-    },
-    {
-      "id": "outlet", "type": "part", "packageId": "oip.despawner", "name": "Part sink",
-      "position": [3.7, 0.8, 0], "rotationY": 0,
-      "params": { "length": 0.4, "width": 1, "height": 0.8 }
-    }
-  ]
+ "version": 4,
+ "parts": [
+  {
+   "id": "belt1",
+   "type": "part",
+   "packageId": "oip.belt-conveyor",
+   "name": "Assembly belt 1",
+   "position": [
+    0,
+    0.8,
+    0
+   ],
+   "rotationY": 0,
+   "params": {
+    "shapePreset": "custom",
+    "segments": [
+     [
+      3,
+      0
+     ]
+    ],
+    "width": 0.8,
+    "standHeight": 0.8,
+    "speed": 0.8,
+    "accelTime": 0.2,
+    "decelTime": 0.2,
+    "runTag": "Belt1Run"
+   }
+  },
+  {
+   "id": "belt2",
+   "type": "part",
+   "packageId": "oip.belt-conveyor",
+   "name": "Assembly belt 2",
+   "position": [
+    3,
+    0.8,
+    0
+   ],
+   "rotationY": 0,
+   "params": {
+    "shapePreset": "custom",
+    "segments": [
+     [
+      4,
+      0
+     ]
+    ],
+    "width": 0.8,
+    "standHeight": 0.8,
+    "speed": 0.8,
+    "accelTime": 0.2,
+    "decelTime": 0.2,
+    "runTag": "Belt2Run"
+   }
+  },
+  {
+   "id": "outfeed",
+   "type": "part",
+   "packageId": "oip.roller-conveyor",
+   "name": "Outfeed",
+   "position": [
+    8.485,
+    0.8,
+    0
+   ],
+   "rotationY": 0,
+   "params": {
+    "length": 2.8,
+    "width": 0.8,
+    "standHeight": 0.8,
+    "speed": 0.8,
+    "runTag": "OutfeedRun"
+   }
+  },
+  {
+   "id": "feederA",
+   "type": "part",
+   "packageId": "oip.belt-conveyor",
+   "name": "Feeder A",
+   "position": [
+    -0.6,
+    0.8,
+    -3
+   ],
+   "rotationY": 0,
+   "params": {
+    "shapePreset": "custom",
+    "segments": [
+     [
+      3.4,
+      0
+     ]
+    ],
+    "width": 0.8,
+    "standHeight": 0.8,
+    "speed": 0.8,
+    "accelTime": 0.2,
+    "decelTime": 0.2,
+    "runTag": "FeederARun"
+   }
+  },
+  {
+   "id": "feederB",
+   "type": "part",
+   "packageId": "oip.belt-conveyor",
+   "name": "Feeder B",
+   "position": [
+    9.4,
+    0.8,
+    -3
+   ],
+   "rotationY": 3.141592653589793,
+   "params": {
+    "shapePreset": "custom",
+    "segments": [
+     [
+      3.4,
+      0
+     ]
+    ],
+    "width": 0.8,
+    "standHeight": 0.8,
+    "speed": 0.8,
+    "accelTime": 0.2,
+    "decelTime": 0.2,
+    "runTag": "FeederBRun"
+   }
+  },
+  {
+   "id": "carriers",
+   "type": "part",
+   "packageId": "oip.box-spawner",
+   "name": "Carriers",
+   "position": [
+    0.6,
+    1.35,
+    0
+   ],
+   "rotationY": 0,
+   "params": {
+    "boxesPerMinute": 30,
+    "length": 0.9,
+    "width": 0.6,
+    "height": 0.15,
+    "mass": 8,
+    "boxColor": "#9fb7c9",
+    "keepSpacing": true,
+    "conveyorId": "belt1",
+    "runTag": "CarrierFeed",
+    "countTag": "Carriers"
+   }
+  },
+  {
+   "id": "partsA",
+   "type": "part",
+   "packageId": "oip.box-spawner",
+   "name": "Parts A",
+   "position": [
+    -0.2,
+    1.35,
+    -3
+   ],
+   "rotationY": 0,
+   "params": {
+    "boxesPerMinute": 60,
+    "length": 0.3,
+    "width": 0.3,
+    "height": 0.3,
+    "mass": 3,
+    "boxColor": "#2f9e8f",
+    "keepSpacing": true,
+    "conveyorId": "feederA",
+    "runTag": "PartAFeed",
+    "countTag": "PartsA"
+   }
+  },
+  {
+   "id": "partsB",
+   "type": "part",
+   "packageId": "oip.box-spawner",
+   "name": "Parts B",
+   "position": [
+    9.0,
+    1.35,
+    -3
+   ],
+   "rotationY": 3.141592653589793,
+   "params": {
+    "boxesPerMinute": 60,
+    "length": 0.3,
+    "width": 0.3,
+    "height": 0.3,
+    "mass": 3,
+    "boxColor": "#e08a2e",
+    "keepSpacing": true,
+    "conveyorId": "feederB",
+    "runTag": "PartBFeed",
+    "countTag": "PartsB"
+   }
+  },
+  {
+   "id": "eye1",
+   "type": "part",
+   "packageId": "oip.diffuse-sensor",
+   "name": "Station 1 eye",
+   "position": [
+    2.8,
+    0.78,
+    -0.457
+   ],
+   "rotationY": 0,
+   "params": {
+    "maxRange": 0.8400000000000001,
+    "tag": "AtStation1"
+   }
+  },
+  {
+   "id": "eye2",
+   "type": "part",
+   "packageId": "oip.diffuse-sensor",
+   "name": "Station 2 eye",
+   "position": [
+    6.4,
+    0.78,
+    -0.457
+   ],
+   "rotationY": 0,
+   "params": {
+    "maxRange": 0.8400000000000001,
+    "tag": "AtStation2"
+   }
+  },
+  {
+   "id": "eyeA",
+   "type": "part",
+   "packageId": "oip.diffuse-sensor",
+   "name": "Part A eye",
+   "position": [
+    2.5,
+    0.78,
+    -3.457
+   ],
+   "rotationY": 0,
+   "params": {
+    "maxRange": 0.8400000000000001,
+    "tag": "PartAReady"
+   }
+  },
+  {
+   "id": "eyeB",
+   "type": "part",
+   "packageId": "oip.diffuse-sensor",
+   "name": "Part B eye",
+   "position": [
+    5.9,
+    0.78,
+    -2.543
+   ],
+   "rotationY": 3.141592653589793,
+   "params": {
+    "maxRange": 0.8400000000000001,
+    "tag": "PartBReady"
+   }
+  },
+  {
+   "id": "eyeOut",
+   "type": "part",
+   "packageId": "oip.diffuse-sensor",
+   "name": "Counting eye",
+   "position": [
+    8.6,
+    0.78,
+    -0.457
+   ],
+   "rotationY": 0,
+   "params": {
+    "maxRange": 0.8400000000000001,
+    "tag": "Eye"
+   }
+  },
+  {
+   "id": "robot1",
+   "type": "part",
+   "packageId": "oip.six-axis-robot",
+   "name": "Robot 1",
+   "position": [
+    2.4,
+    0,
+    -1.5
+   ],
+   "rotationY": 0.0,
+   "params": {
+    "speed": 180,
+    "accel": 900,
+    "toolSizeX": 0.5,
+    "toolSizeZ": 0.5,
+    "executeTag": "Robot1Go",
+    "readyTag": "Robot1Ready",
+    "doneTag": "Robot1Done",
+    "waypoints": [
+     [
+      -90.73,
+      -19.12,
+      111.9,
+      0.02,
+      87.23,
+      -90.73
+     ],
+     [
+      -90.72,
+      -16.7,
+      129.47,
+      0.01,
+      67.23,
+      -90.72
+     ],
+     [
+      82.79,
+      -18.2,
+      106.55,
+      -0.01,
+      91.64,
+      82.79
+     ],
+     [
+      82.79,
+      -17.91,
+      122.49,
+      -0.01,
+      75.41,
+      82.79
+     ]
+    ],
+    "waypointNames": "Above part\nPart\nAbove carrier\nCarrier",
+    "jobs": [
+     [
+      1,
+      1,
+      0,
+      1,
+      100
+     ],
+     [
+      1,
+      1,
+      1,
+      0,
+      100
+     ],
+     [
+      1,
+      2,
+      1,
+      1,
+      0
+     ],
+     [
+      1,
+      3,
+      0.2,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0,
+      1,
+      100
+     ],
+     [
+      1,
+      1,
+      2,
+      1,
+      100
+     ],
+     [
+      1,
+      1,
+      3,
+      0,
+      100
+     ],
+     [
+      1,
+      2,
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      3,
+      0.2,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      2,
+      1,
+      100
+     ],
+     [
+      1,
+      1,
+      0,
+      0,
+      100
+     ]
+    ],
+    "jobNames": "Fit part",
+    "payload": [
+     [
+      300,
+      300,
+      300
+     ]
+    ],
+    "pose": [
+     [
+      -90.73,
+      -19.12,
+      111.9,
+      0.02,
+      87.23,
+      -90.73
+     ]
+    ]
+   }
+  },
+  {
+   "id": "robot2",
+   "type": "part",
+   "packageId": "oip.six-axis-robot",
+   "name": "Robot 2",
+   "position": [
+    6.0,
+    0,
+    -1.5
+   ],
+   "rotationY": 0.0,
+   "params": {
+    "speed": 180,
+    "accel": 900,
+    "toolSizeX": 0.5,
+    "toolSizeZ": 0.5,
+    "executeTag": "Robot2Go",
+    "readyTag": "Robot2Ready",
+    "doneTag": "Robot2Done",
+    "waypoints": [
+     [
+      -88.93,
+      -19.13,
+      111.9,
+      0.03,
+      87.23,
+      -88.93
+     ],
+     [
+      -88.93,
+      -16.71,
+      129.47,
+      0.01,
+      67.23,
+      -88.93
+     ],
+     [
+      99.85,
+      -17.85,
+      106.33,
+      -0.01,
+      91.53,
+      99.84
+     ],
+     [
+      99.84,
+      -17.53,
+      122.24,
+      -0.01,
+      75.29,
+      99.85
+     ]
+    ],
+    "waypointNames": "Above part\nPart\nAbove carrier\nCarrier",
+    "jobs": [
+     [
+      1,
+      1,
+      0,
+      1,
+      100
+     ],
+     [
+      1,
+      1,
+      1,
+      0,
+      100
+     ],
+     [
+      1,
+      2,
+      1,
+      1,
+      0
+     ],
+     [
+      1,
+      3,
+      0.2,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0,
+      1,
+      100
+     ],
+     [
+      1,
+      1,
+      2,
+      1,
+      100
+     ],
+     [
+      1,
+      1,
+      3,
+      0,
+      100
+     ],
+     [
+      1,
+      2,
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      3,
+      0.2,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      2,
+      1,
+      100
+     ],
+     [
+      1,
+      1,
+      0,
+      0,
+      100
+     ]
+    ],
+    "jobNames": "Fit part",
+    "payload": [
+     [
+      300,
+      300,
+      300
+     ]
+    ],
+    "pose": [
+     [
+      -88.93,
+      -19.13,
+      111.9,
+      0.03,
+      87.23,
+      -88.93
+     ]
+    ]
+   }
+  },
+  {
+   "id": "outlet",
+   "type": "part",
+   "packageId": "oip.despawner",
+   "name": "Finished units",
+   "position": [
+    9.5,
+    0.8,
+    0
+   ],
+   "rotationY": 0,
+   "params": {
+    "length": 0.4,
+    "width": 1,
+    "height": 0.8
+   }
+  },
+  {
+   "id": "light",
+   "type": "part",
+   "packageId": "oip.stack-light",
+   "name": "Line light",
+   "position": [
+    9.3,
+    0.8,
+    -0.75
+   ],
+   "rotationY": 0,
+   "params": {
+    "segments": 2,
+    "tag": "Light"
+   }
+  },
+  {
+   "id": "fenceBack",
+   "type": "part",
+   "packageId": "oip.fence",
+   "name": "Fence back",
+   "position": [
+    -1,
+    0,
+    -4
+   ],
+   "rotationY": 0,
+   "params": {
+    "length": 10.8
+   }
+  }
+ ]
 }
