@@ -3,8 +3,9 @@
 An experiment: a simulated production line makes the pieces of an assembly order in
 [Not Another Business System](https://github.com/notbs-org/core) and reports each good piece back.
 
-The line runs in the browser in the [Open Industry Project](https://www.openindustryproject.org/)
-simulator. This is an independent demonstration, not affiliated with or endorsed by that project.
+The line runs in the [Open Industry Project](https://www.openindustryproject.org/) simulator,
+in its editor or through its headless Core API. This is an independent demonstration,
+not affiliated with or endorsed by that project.
 
 [![Video. Left: the assembly order in NABS with its finished pieces. Right: the simulated cell, where two robots fit parts to carriers on the conveyor.](screenshot.jpg)](video.mp4)
 
@@ -23,7 +24,20 @@ A person starts the bridge with the number of an assembly order. The bridge give
 quantity, the line counts good parts, and the bridge books each one as a finished piece. Neither
 system is changed; without this repository, nothing of it shows.
 
-## Try it
+## Watch the cell live
+
+With Docker Compose and a WebGL 2 browser:
+
+```sh
+docker compose -f compose.live.yaml up -d --build
+```
+
+Open [the split screen](http://127.0.0.1:8090/) and press **Produktion starten**.
+The robots, PLC, counting eye, MQTT and bridge run live. The example order and its
+stock are in memory. All tabs share one run. [Using a NABS test company, stopping
+the demo and licenses](docs/live.md).
+
+## Run with the OIP editor and NABS
 
 You need Docker, Python 3.10 or newer, and a NABS installation with **synthetic data** and an open
 assembly order whose components are reserved. Use a test company: finished pieces are booked for real.
@@ -93,6 +107,7 @@ them. The broker here has no login and listens on this computer only: do not exp
 
 ```sh
 python3 test_bridge.py     # needs mosquitto and paho-mqtt
+python3 test_live.py       # split-screen controls and example order; needs paho-mqtt
 ```
 
 The line's own tests in `line/tests` run in the simulator.

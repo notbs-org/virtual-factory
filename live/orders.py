@@ -1,0 +1,131 @@
+"""Use the existing bridge for both a local example and an operator-selected NABS order."""
+import os
+import time
+import uuid
+
+import bridge
+from .cell import Cell
+
+PARTS = [
+    ("PRT-3190", "Schutzzaun-Element", 4),
+    ("PRT-3278", "Induktiver Näherungsschalter", 1),
+    ("PRT-3048", "Stellfuß", 16),
+]
+
+
+def each(value):
+    return {"value": str(value), "unit": "EA"}
+
+
+class Example:
+    """In-memory fixture. No HTTP, identity provider, database or credentials."""
+    def __init__(self, number):
+        self.number = number
+        self.commands = {}
+        self.ident = str(uuid.uuid4())
+
+    def find(self, number):
+        return self.order(None)
+
+    def order(self, _):
+        done = len(self.commands)
+        return dict(id=self.ident, assembly_order_number=self.number, sku="BG-4004",
+                    article_name="Schutzeinrichtung", state="completed" if done == 6 else "open",
+                    line_id="example", sales_order_number="SO-00000020",
+                    quantity=each(6), completed=each(done), open=each(6-done),
+                    components=[dict(sku=sku, name=name) for sku, name, _ in PARTS],
+                    completions=list(self.commands.values()))
+
+    def customer_order(self, order):
+        return {"status": "confirmed"}, 6, [order]
+
+    def parts(self, order):
+        return bridge.pieces(order, "open"), []
+
+    def report_piece(self, order, piece):
+        key = bridge.command(order, piece)
+        self.commands.setdefault(key, dict(command_id=key, quantity=each(1)))
+        return self.order(None)
+
+    def stock(self, order):
+        done = bridge.pieces(order, "completed")
+        return [dict(sku=sku, per_unit=each(n), consumed=each(n*done),
+                     reserved=each(n*(6-done))) for sku, _, n in PARTS]
+
+
+class Connected(bridge.Nabs):
+    def stock(self, order):
+        return self.call(f"/inventory/assembly-orders/{order['id']}")["components"]
+
+
+def summary(source, order):
+    """Explicit allowlist: never send NABS responses, actor data or access tokens to the browser."""
+    names = {p["sku"]: p["name"] for p in order["components"]}
+    components = [
+        dict(sku=p["sku"], name=names[p["sku"]], unit=p["per_unit"]["unit"],
+             per=p["per_unit"]["value"], reserved=p["reserved"]["value"],
+             consumed=p["consumed"]["value"]) for p in source.stock(order)
+    ]
+    return dict(number=order["assembly_order_number"], sales=order["sales_order_number"],
+                sku=order["sku"], name=order["article_name"], total=bridge.pieces(order, "quantity"),
+                done=bridge.pieces(order, "completed"), components=components)
+
+
+class DisplayRun(bridge.Run):
+    def __init__(self, source, line, number, cell, update):
+        super().__init__(source, line, number)
+        if self.number != number or self.order["state"] != "open":
+            raise bridge.Stop("Kein passender offener Auftrag.")
+        self.planned = self.order["quantity"]
+        self.cell, self.update = cell, update
+
+    def hear(self):
+        if not self.cell.thread.is_alive() or time.monotonic() - self.cell.last > 8:
+            raise bridge.Stop("Die Simulation antwortet nicht mehr. Zähler und Auftrag prüfen.")
+        return super().hear()
+
+    def look(self, first=False):
+        super().look(first)
+        self.display()
+
+    def book(self):
+        before = self.order["completed"]
+        super().book()
+        if self.order["completed"] != before:
+            self.display()
+
+    def display(self):
+        if self.order["quantity"] != self.planned:
+            raise bridge.Stop("Die Montagemenge wurde geändert. Zähler und Auftrag prüfen.")
+        self.update(order=summary(self.nabs, self.order))
+
+
+def produce(number, connected, update):
+    # Isolate all retained messages across runs. Only one line and one bridge use this topic.
+    host = "broker"
+    topic = "factory/" + uuid.uuid4().hex
+
+    def publish(report, frame, seconds):
+        parsed = bridge.parse_report(report)
+        if parsed:
+            job, good, state = parsed
+            offset = bridge.job_of(number, job) or 0
+            update(frame=frame, seconds=round(seconds, 1), counted=offset+good, plc=state)
+
+    cell = Cell(host, topic, number, publish)
+    cell.thread.start()
+    try:
+        if not cell.ready.wait(timeout=35):
+            raise bridge.Stop("OIP oder MQTT ist nicht bereit.")
+        line = bridge.Line(host, 1883, topic)
+        try:
+            source = Connected(os.environ, line) if connected else Example(number)
+            run = DisplayRun(source, line, number, cell, update)
+            update(phase="running")
+            run.make()
+            time.sleep(3)  # let the last carrier leave the counting eye
+        finally:
+            line.pause()
+            line.leave()
+    finally:
+        cell.close()

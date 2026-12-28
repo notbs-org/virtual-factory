@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Virtual Factory · NABS</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">{"imports":{"three":"/three.module.js"}}</script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="/brand.svg" alt="Not Another Business System" width="166">
+      <span>Virtual Factory</span>
+    </div>
+    <div class="signals"><span id="mode">Verbindung …</span><span class="dot" id="status">Laden</span></div>
+  </header>
+  <main>
+    <article>
+      <div id="company" hidden>Musterwerk Maschinenbau GmbH · Beispiel</div>
+      <div class="eyebrow"><span>Montageauftrag</span><span id="number">—</span></div>
+      <h1 id="article">Auftrag laden …</h1>
+      <p class="meta"><span id="sku"></span><span id="sales"></span></p>
+      <div class="count"><span id="done">0</span><span id="target"></span><b id="percent"></b></div>
+      <progress value="0" max="6" aria-label="Fertig gemeldet"></progress>
+      <div class="section-title">Komponenten</div>
+      <div class="scroll"><table>
+        <thead><tr><th>Artikel</th><th>Je Stück</th><th>Reserviert</th><th>Verbraucht</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div class="actions">
+        <p id="hint" role="status">Warte auf die Verbindung zur Zelle.</p>
+        <button id="start" disabled><svg viewBox="0 0 18 18" width="16" aria-hidden="true"><path fill="currentColor" d="M3 1l13 8-13 8z"/></svg><span>Produktion starten</span></button>
+      </div>
+    </article>
+    <section class="cell">
+      <div class="bar"><strong>Montagezelle 01</strong><span>Open Industry Project</span>
+        <button id="home" title="Kamera zurücksetzen" aria-label="Kamera zurücksetzen">
+          <svg width="20" viewBox="0 0 24 24"><path d="M3 10V4h6M15 4h6v6M21 14v6h-6M9 20H3v-6"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button id="expand" title="Vollbild" aria-label="Vollbild">
+          <svg width="20" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
+        </button>
+      </div>
+      <div class="viewport">
+        <canvas aria-label="Zwei Roboter montieren Teile auf einem Förderband"></canvas>
+        <div class="tag"><span class="dot" id="plc">SPS</span><time>00:00</time></div>
+        <p id="loading">3D-Ansicht wird geladen …</p>
+        <div class="help">Ziehen zum Drehen · Scrollen zum Zoomen</div>
+      </div>
+      <div class="telemetry">
+        <div>Lichtschranke <strong id="eye">Frei</strong></div>
+        <div>Gezählt <strong id="counted">0</strong></div>
+        <div id="bookings">Gebucht <strong id="booked">0</strong></div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span>Unabhängige Demo · Simulation und Robotermodell: Open Industry Project</span>
+    <nav><a href="/license.txt">Apache 2.0</a><a href="/oip-license.txt">OIP · MIT</a><a href="/oip-notices.txt">Drittlizenzen</a><a href="/three-license.txt">Three.js · MIT</a></nav>
+  </footer>
+</body>
+</html>
