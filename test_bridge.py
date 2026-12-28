@@ -40,7 +40,8 @@ class Nabs(http.server.ThreadingHTTPServer):
 
     def __init__(self, quantity=10):
         super().__init__(("127.0.0.1", 0), Handler)
-        self.quantity, self.commands, self.lose, self.refuse = quantity, {}, 0, None
+        self.quantity, self.commands, self.lose = quantity, {}, 0
+        self.supply = quantity  # the pieces there are parts for, two springs each
         self.away = False
         self.wanted, self.status = quantity, "confirmed"
         self.token, self.lock = 0, threading.Lock()
@@ -58,6 +59,13 @@ class Nabs(http.server.ThreadingHTTPServer):
                 "quantity": {"value": str(self.quantity), "unit": "EA"},
                 "completed": {"value": str(done), "unit": "EA"},
                 "open": {"value": str(0 if cancelled else self.quantity - done), "unit": "EA"}}
+
+    def stock(self):
+        done = sum(self.commands.values())
+        supply = min(self.supply, self.quantity)
+        return {"components": [{"sku": "SPR-1", "per_unit": {"value": "2", "unit": "EA"},
+                                "reserved": {"value": str(2 * max(0, supply - done)), "unit": "EA"},
+                                "outstanding": {"value": str(2 * (self.quantity - max(supply, done))), "unit": "EA"}}]}
 
     def sales(self):
         return {"id": SALES, "order_number": "SO-00000003", "status": self.status,
@@ -91,6 +99,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.answer(200, self.server.sales())
             if self.path == f"/v1/manufacturing/assembly-orders/{ORDER}":
                 return self.answer(200, self.server.view())
+            if self.path == f"/v1/inventory/assembly-orders/{ORDER}":
+                return self.answer(200, self.server.stock())
             return self.answer(200, {"items": [self.server.view()], "next_after": None})
 
     def do_POST(self):
@@ -104,8 +114,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.answer(200, {"access_token": str(nabs.token)})
             if not self.allowed():
                 return None
-            if nabs.refuse:
-                return self.answer(409, nabs.refuse)
             asked = json.loads(body)
             command, quantity = asked["command_id"], int(asked["quantity"]["value"])
             known = nabs.commands.get(command)
@@ -114,6 +122,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if known is None:
                 if quantity > int(nabs.view()["open"]["value"]):
                     return self.answer(409, {"detail": "more than is open"})
+                if sum(nabs.commands.values()) >= nabs.supply:
+                    return self.answer(409, {"detail": "Not enough components reserved for 1 pieces"})
                 nabs.commands[command] = quantity
             if nabs.lose:
                 nabs.lose -= 1
@@ -334,13 +344,36 @@ class Exactly(unittest.TestCase):
         booked, lost = len(self.nabs.commands), self.line.made
         self.finished(self.bridge(), made=lost + 10 - booked)
 
-    def test_missing_parts_stop_it(self):
-        self.nabs.refuse = {"detail": "Not enough components reserved for 1 pieces: missing 2 SPR-1",
-                            "missing": [{"sku": "SPR-1", "quantity": {"value": "2", "unit": "EA"}}]}
+    def test_makes_only_what_there_are_parts_for(self):
+        self.nabs.supply = 4
         output = self.stopped(self.bridge())
-        self.assertIn("2 × Feder (SPR-1)", output)
-        self.assertEqual(self.nabs.commands, {})
-        self.nabs.refuse = None
+        self.assertIn("Teile sind für 4 von 10 Stück da", output)
+        self.assertIn("Für die übrigen 6 Stück fehlen Teile: 12 × Feder (SPR-1)", output)
+        self.assertEqual((self.line.made, len(self.nabs.commands)), (4, 4))
+        self.nabs.supply = 10
+        self.finished(self.bridge())
+
+    def test_goes_on_when_parts_arrive_in_time(self):
+        self.nabs.supply = 4
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 2)
+        self.nabs.supply = 10
+        self.finished(process)
+
+    def test_does_not_start_without_parts(self):
+        self.nabs.supply = 0
+        self.assertIn("20 × Feder (SPR-1)", self.stopped(self.bridge()))
+        self.assertEqual(self.line.made, 0)
+
+    def test_parts_are_taken_away_meanwhile(self):
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 2)
+        self.nabs.supply = 2
+        self.assertIn("fehlen Teile", self.stopped(process))
+        # A piece the line made nevertheless is named, also after a restart.
+        if self.line.made > 2:
+            self.assertIn("noch nicht in NABS gebucht: 1", self.stopped(self.bridge()))
+        self.nabs.supply = 10
         self.finished(self.bridge())
 
     def test_another_order_leaves_the_line_alone(self):

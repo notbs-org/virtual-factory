@@ -61,7 +61,8 @@ what to do.
 - **NABS or the broker is away:** the line pauses. Both go on by themselves when it is back.
 - **The bridge ends or crashes:** the line pauses. Start the bridge again with the same order. A piece
   is one command with a fixed ID, so it is booked once.
-- **A component is missing:** the bridge names it and ends. Receive the goods, then start again.
+- **A component is missing:** the line makes only the pieces there are reserved parts for. Then the bridge
+  names what is missing and ends. Receive the goods and start again; if they came in time, it goes on by itself.
 - **Somebody reported pieces by hand:** the bridge ends, and again at each start, until a person has
   counted. If NABS has too few, report the missing ones there. Then clear the line with Stop and Play and
   start again: the line makes what NABS still has open.

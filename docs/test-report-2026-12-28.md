@@ -230,8 +230,8 @@ smoothed as well. The cases
 
 ### What remains
 
-- **One unit too many when parts are missing.** The bridge hears of it when it books, so the line has made
-  that unit already. It is reported and booked after the goods receipt.
+- **One unit too many when parts are missing.** The bridge heard of it when it booked, so the line had made
+  that unit already. *Solved the same day, [see below](#afterwards-no-piece-without-parts).*
 - **The 5 seconds are the simulator's time.** At 8× speed the release runs out between two renewals.
 - The API access needs one more permission, `sales.order.read`.
 
@@ -244,3 +244,20 @@ smoothed as well. The cases
    order and in stock; only a stock correction is possible.
 3. **Reasons for a refusal are in English only.** The bridge words missing parts, cancelled and changed
    orders itself; any other reason reaches the worker in English.
+
+## Afterwards: no piece without parts
+
+NABS already knows how many parts are reserved for an assembly order (`GET /v1/inventory/assembly-orders/{id}`,
+permission `inventory.reservation.read`, which the access had before). The bridge now reads this and gives
+the line only as many pieces as there are parts for. The rest follows as a second job once parts are there,
+so no half-built unit stays on the line. Tested with NABS 2026.12.28.6, parts for 6 of 10:
+
+| Case | Line | NABS | Finished article | Parts | Said by the bridge |
+|---|---|---|---|---|---|
+| 4. Parts for 6 (AO-00000003) | 6 | 6 | +6 | exact | at the start: parts for 6 of 10; at the end: the missing parts for the other 4 by name |
+| – after goods receipt, started again | 10 | 10 | +10 | exact | |
+| 4. Goods received while the line runs (AO-00000004) | 10 | 10 | +10 | exact | goes on by itself |
+| Bridge killed, once more (AO-00000005) | 10 | 10 | +10 | exact | |
+
+If somebody takes reserved parts away while the line runs, the bridge notices within seconds. A piece that
+is finished in that moment is named as not booked. This case was tested with stand-ins only.

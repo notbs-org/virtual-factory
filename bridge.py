@@ -32,6 +32,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from decimal import Decimal
 
 import paho.mqtt.client as mqtt
 
@@ -59,7 +60,6 @@ class Refused(Exception):
 
     def __init__(self, answer):
         super().__init__(answer.get("detail") or "ohne Angabe von Gründen")
-        self.missing = answer.get("missing") or []
 
 
 class Nabs:
@@ -156,6 +156,12 @@ class Nabs:
             after = page["next_after"]
             if not after:
                 return sales, wanted[0] if wanted else None, siblings
+
+    def parts(self, order):
+        """How many more pieces the reserved parts are enough for, and the parts that are short."""
+        stock = self.call(f"/inventory/assembly-orders/{order['id']}")["components"]
+        enough = min(int(Decimal(part["reserved"]["value"]) // Decimal(part["per_unit"]["value"])) for part in stock)
+        return enough, [part for part in stock if Decimal(part["outstanding"]["value"])]
 
     def report_piece(self, order, piece):
         """Report this piece of the line; the order as it stands afterwards."""
@@ -275,6 +281,8 @@ class Run:
         self.before = None  # what NABS had when the line's job began
         self.good = 0
         self.stands = False
+        self.job = None  # what it last offered to the line
+        self.enough = 0  # the pieces NABS has parts for
         self.checked = 0.0
         self.broker = self.status = self.told = None
         self.quiet_since = time.monotonic()  # when the broker or the line last changed
@@ -308,6 +316,14 @@ class Run:
             raise Stop(f"Der {name} wurde von {self.wanted} auf {wanted or 0} Stück geändert, geplant ist: "
                        f"{orders}{together}. Bitte im Büro klären, wie viele gefertigt werden sollen, "
                        "und dann neu starten.")
+        if self.order["state"] == "open":
+            self.enough, short = self.nabs.parts(self.order)
+            if not self.enough and not first:  # first hear what the line still has to book
+                names = {item["sku"]: item["name"] for item in self.order["components"]}
+                parts = ", ".join(f"{amount(part['outstanding'])} × {names.get(part['sku'], '')} ({part['sku']})"
+                                  for part in short)
+                raise Stop(f"Für die übrigen {pieces(self.order, 'open')} Stück fehlen Teile: {parts}. Bitte die "
+                           "Teile in NABS als Wareneingang buchen und dann neu starten.")
 
     def by_hand(self):
         if self.before is None:
@@ -325,13 +341,7 @@ class Run:
             try:
                 self.order = self.nabs.report_piece(self.order, self.before + done + 1)
             except Refused as refusal:
-                self.look()  # a cancelled or changed order says more than the refusal
-                if refusal.missing:
-                    names = {item["sku"]: item["name"] for item in self.order["components"]}
-                    parts = ", ".join(f"{amount(item)} × {names.get(item['sku'], '')} ({item['sku']})"
-                                      for item in refusal.missing)
-                    raise Stop(f"Für das nächste Stück fehlen Teile: {parts}. Bitte die Teile in NABS als "
-                               "Wareneingang buchen und dann neu starten.") from refusal
+                self.look()  # cancelled, changed or without parts says more than the refusal
                 raise Stop(f"NABS hat das Stück nicht angenommen: {refusal}. Bitte im Büro klären und dann neu "
                            "starten.") from refusal
             say(f"{self.number}: {self.order['completed']['value']} von {self.order['quantity']['value']} Stück")
@@ -380,7 +390,7 @@ class Run:
                 self.by_hand()
                 self.book()
                 if self.line.ours:
-                    following = True
+                    following, offered = True, None
                     if self.status == "running" and self.order["state"] == "open":
                         self.line.renew()
                     continue
@@ -389,15 +399,22 @@ class Run:
             if state in ("running", "held"):
                 raise Stop(f"Auf der Linie ist noch ein anderer Auftrag ({name.split(';')[1]}). Bitte erst den zu "
                            "Ende bringen oder die Linie leeren (im Simulator Stop, dann Play).")
-            if following:
+            if following and before is None:
                 raise Stop("Die Linie wurde neu gestartet und hat ihren Zähler verloren. NABS hat "
                            f"{self.order['completed']['value']} Stück. Bitte nachzählen, fehlende Stücke in NABS "
                            "melden und dann neu starten.")
             # The line is free. Offer the job again if a message was lost; the line takes it once.
             if offered is None or time.monotonic() - offered >= OFFER_AGAIN_SECONDS:
                 offered = time.monotonic()
-                self.before = None
-                self.line.offer(f"{pieces(self.order, 'open')};{self.number};{pieces(self.order, 'completed')}")
+                self.look()  # only as many as there are parts for; after them the line is free again
+                if self.order["state"] != "open":
+                    continue
+                left = pieces(self.order, "open")
+                job = f"{min(left, self.enough)};{self.number};{pieces(self.order, 'completed')}"
+                if job != self.job and self.enough < left:
+                    say(f"Teile sind für {self.enough} von {left} Stück da. Die Linie fertigt erst diese.")
+                self.job, self.before = job, None
+                self.line.offer(job)
         if self.order["state"] != "completed":
             raise Stop(f"{self.number} ist storniert.")
         say(f"{self.number}: fertig")
@@ -422,9 +439,8 @@ class Run:
         return text
 
 
-def amount(item):
-    quantity = item["quantity"]
-    return quantity["value"] if isinstance(quantity, dict) else quantity
+def amount(quantity):
+    return quantity["value"] + ("" if quantity["unit"] == "EA" else f" {quantity['unit']}")
 
 
 def main():
