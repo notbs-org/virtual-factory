@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import unittest
+from decimal import Decimal
 
 import paho.mqtt.client as mqtt
 
@@ -42,6 +43,7 @@ class Nabs(http.server.ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.quantity, self.commands, self.lose = quantity, {}, 0
         self.supply = quantity  # the pieces there are parts for, two springs each
+        self.cable = Decimal(100)  # metres, 2.345 for each piece
         self.away = False
         self.wanted, self.status = quantity, "confirmed"
         self.token, self.lock = 0, threading.Lock()
@@ -53,7 +55,7 @@ class Nabs(http.server.ThreadingHTTPServer):
         return {"id": ORDER, "assembly_order_number": NUMBER,
                 "state": "cancelled" if cancelled else "open" if done < self.quantity else "completed",
                 "sales_order_id": SALES, "sales_order_number": "SO-00000003", "line_id": "line",
-                "components": [{"sku": "SPR-1", "name": "Feder"}],
+                "components": [{"sku": "SPR-1", "name": "Feder"}, {"sku": "CBL-1", "name": "Kabel"}],
                 "completions": [{"command_id": command, "quantity": {"value": str(count), "unit": "EA"}}
                                 for command, count in self.commands.items()],
                 "quantity": {"value": str(self.quantity), "unit": "EA"},
@@ -65,7 +67,11 @@ class Nabs(http.server.ThreadingHTTPServer):
         supply = min(self.supply, self.quantity)
         return {"components": [{"sku": "SPR-1", "per_unit": {"value": "2", "unit": "EA"},
                                 "reserved": {"value": str(2 * max(0, supply - done)), "unit": "EA"},
-                                "outstanding": {"value": str(2 * (self.quantity - max(supply, done))), "unit": "EA"}}]}
+                                "outstanding": {"value": str(2 * (self.quantity - max(supply, done))), "unit": "EA"}},
+                               {"sku": "CBL-1", "per_unit": {"value": "2.345", "unit": "M"},
+                                "reserved": {"value": str(self.cable - done * Decimal("2.345")), "unit": "M"},
+                                "outstanding": {"value": str(max(0, (self.quantity * Decimal("2.345") - self.cable)
+                                                                 .normalize())), "unit": "M"}}]}
 
     def sales(self):
         return {"id": SALES, "order_number": "SO-00000003", "status": self.status,
@@ -351,6 +357,14 @@ class Exactly(unittest.TestCase):
         self.assertIn("Für die übrigen 6 Stück fehlen Teile: 12 × Feder (SPR-1)", output)
         self.assertEqual((self.line.made, len(self.nabs.commands)), (4, 4))
         self.nabs.supply = 10
+        self.finished(self.bridge())
+
+    def test_measured_parts(self):
+        self.nabs.cable = Decimal("9.379")  # a millimetre short of the fourth piece
+        output = self.stopped(self.bridge())
+        self.assertIn("fehlen Teile: 14,071 m Kabel (CBL-1)", output)
+        self.assertEqual((self.line.made, len(self.nabs.commands)), (3, 3))
+        self.nabs.cable = Decimal("23.45")
         self.finished(self.bridge())
 
     def test_goes_on_when_parts_arrive_in_time(self):

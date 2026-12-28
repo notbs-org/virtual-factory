@@ -261,3 +261,26 @@ so no half-built unit stays on the line. Tested with NABS 2026.12.28.6, parts fo
 
 If somebody takes reserved parts away while the line runs, the bridge notices within seconds. A piece that
 is finished in that moment is named as not booked. This case was tested with stand-ins only.
+
+## Parts in metres and kilograms, with NABS 2026.12.28.7
+
+Test 4 again with this release: with parts for 6 of 10, line and NABS both stand at 6 and stock matches;
+after the goods receipt 10 and 10 (AO-00000003).
+
+Then 10 pieces of a new test article with 2.345 m of cable, 0.125 kg of grease and 2 sensors each
+(AO-00000004). Line 10, NABS 10. One stock movement per piece and part; their sums, the change in stock and
+the quantity NABS shows as consumed are equal to the third decimal:
+
+| | Per piece | Stock before | Stock after | Change | Movements |
+|---|---|---|---|---|---|
+| Finished article | | 0 | 10 | +10 | 10 × 1 |
+| Cable | 2.345 m | 23.457 | 0.007 | −23.450 | 10 × −2.345 |
+| Grease | 0.125 kg | 1.253 | 0.003 | −1.250 | 10 × −0.125 |
+| Sensor | 2 | 20 | 0 | −20 | 10 × −2 |
+
+With only 15 m of cable, enough for 6.39 pieces, line and NABS both stop at 6 (AO-00000005): 14.070 m used,
+0.930 m left, and the bridge names the missing 8.45 m. After the cable was counted at 50 m, started again:
+10 and 10, 23.450 m used in all.
+
+The wording of measured quantities ("8,45 m Steuerleitung") was smoothed after these runs and checked with
+stand-ins.

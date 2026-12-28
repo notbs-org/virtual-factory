@@ -320,7 +320,7 @@ class Run:
             self.enough, short = self.nabs.parts(self.order)
             if not self.enough and not first:  # first hear what the line still has to book
                 names = {item["sku"]: item["name"] for item in self.order["components"]}
-                parts = ", ".join(f"{amount(part['outstanding'])} × {names.get(part['sku'], '')} ({part['sku']})"
+                parts = ", ".join(f"{amount(part['outstanding'])} {names.get(part['sku'], '')} ({part['sku']})"
                                   for part in short)
                 raise Stop(f"Für die übrigen {pieces(self.order, 'open')} Stück fehlen Teile: {parts}. Bitte die "
                            "Teile in NABS als Wareneingang buchen und dann neu starten.")
@@ -440,7 +440,8 @@ class Run:
 
 
 def amount(quantity):
-    return quantity["value"] + ("" if quantity["unit"] == "EA" else f" {quantity['unit']}")
+    unit = {"EA": "×", "M": "m", "KG": "kg"}.get(quantity["unit"], quantity["unit"])
+    return f"{quantity['value'].replace('.', ',')} {unit}"
 
 
 def main():
