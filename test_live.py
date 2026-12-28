@@ -63,15 +63,28 @@ class Demo(unittest.TestCase):
                     self.assertEqual(server.factory.serial, 0)
                     public = "factory.example.org"
                     server.factory = Factory(example_host=public)
-                    self.assertEqual(start(origin), 403)
-                    self.assertEqual(start("https://" + public), 403)
-                    self.assertEqual(start("http://" + public, public), 403)
-                    self.assertEqual(start("https://" + public, public), 202)
+                    self.assertEqual(start(origin), 405)
+                    self.assertEqual(start("https://" + public, public), 405)
+                    self.assertFalse(server.factory.start())
+                    self.assertTrue(server.factory.state["watching"])
                     with self.assertRaises(ValueError):
                         Factory("AO-00000003", public)
             finally:
                 server.shutdown()
                 thread.join()
+
+    def test_only_the_public_example_may_repeat(self):
+        for factory in (Factory(), Factory("AO-00000007")):
+            with self.assertRaises(ValueError):
+                factory.broadcast()
+        factory = Factory(example_host="factory.example.org")
+        with patch("live.server.produce") as produce:
+            factory.worker(factory.prepare())
+            number, connected, update, advance = produce.call_args.args
+            self.assertFalse(connected)
+            update(counted=6)
+            self.assertNotEqual(number, advance())
+            self.assertEqual(factory.state["counted"], 0)
 
 
 if __name__ == "__main__":

@@ -78,10 +78,13 @@ class DisplayRun(bridge.Run):
             raise bridge.Stop("Kein passender offener Auftrag.")
         self.planned = self.order["quantity"]
         self.cell, self.update = cell, update
+        self.started = time.monotonic()
 
     def hear(self):
         if not self.cell.thread.is_alive() or time.monotonic() - self.cell.last > 8:
             raise bridge.Stop("Die Simulation antwortet nicht mehr. Zähler und Auftrag prüfen.")
+        if isinstance(self.nabs, Example) and time.monotonic() - self.started > 150:
+            raise bridge.Stop("Die Beispielzelle hat den Auftrag nicht rechtzeitig abgeschlossen.")
         return super().hear()
 
     def look(self, first=False):
@@ -100,32 +103,49 @@ class DisplayRun(bridge.Run):
         self.update(order=summary(self.nabs, self.order))
 
 
-def produce(number, connected, update):
-    # Isolate all retained messages across runs. Only one line and one bridge use this topic.
+def produce(number, connected, update, next_example=None):
+    if connected and next_example:
+        raise ValueError("Only in-memory orders can repeat")
+    # One cell and one bridge use this topic for the lifetime of the simulator.
     host = "broker"
     topic = "factory/" + uuid.uuid4().hex
+    began = 0
+    elapsed = 0
 
     def publish(report, frame, seconds):
+        nonlocal elapsed
         parsed = bridge.parse_report(report)
         if parsed:
             job, good, state = parsed
-            offset = bridge.job_of(number, job) or 0
-            update(frame=frame, seconds=round(seconds, 1), counted=offset+good, plc=state)
+            offset = bridge.job_of(number, job)
+            if job and offset is None:
+                return  # the PLC still reports the preceding order until it takes the new one
+            elapsed = seconds
+            update(frame=frame, seconds=round(seconds-began, 1), counted=(offset or 0)+good, plc=state)
 
     cell = Cell(host, topic, number, publish)
     cell.thread.start()
     try:
         if not cell.ready.wait(timeout=35):
             raise bridge.Stop("OIP oder MQTT ist nicht bereit.")
-        line = bridge.Line(host, 1883, topic)
-        try:
-            source = Connected(os.environ, line) if connected else Example(number)
-            run = DisplayRun(source, line, number, cell, update)
-            update(phase="running")
-            run.make()
+        # Reuse the warm cell across lots. Periodically discard the Core replay history.
+        for batch in range(60):
+            line = bridge.Line(host, 1883, topic)
+            try:
+                source = Connected(os.environ, line) if connected else Example(number)
+                run = DisplayRun(source, line, number, cell, update)
+                update(phase="running")
+                run.make()
+            finally:
+                line.pause()
+                line.leave()
+            if next_example:
+                update(phase="done")
             time.sleep(3)  # let the last carrier leave the counting eye
-        finally:
-            line.pause()
-            line.leave()
+            if not next_example or batch == 59:
+                return
+            began = elapsed
+            number = next_example()
+            cell.number = number
     finally:
         cell.close()

@@ -6,6 +6,7 @@ import mimetypes
 import os
 import re
 import threading
+import time
 from pathlib import Path
 
 import bridge
@@ -44,7 +45,7 @@ class Factory:
         self.order = order
         self.sequence = 0
         example = Example("AO-00000003")
-        self.state = dict(connected=bool(order), phase="idle", counted=0, seconds=0,
+        self.state = dict(connected=bool(order), watching=bool(example_host), phase="idle", counted=0, seconds=0,
                           order=None if order else summary(example, example.order(None)))
         self.update()
 
@@ -59,21 +60,33 @@ class Factory:
 
     def start(self):
         with self.lock:
-            if self.state["phase"] not in ("idle", "done", "stopped"):
+            if self.example_host or self.state["phase"] not in ("idle", "done", "stopped"):
                 return False
             if self.order and self.serial:
                 return False
-            number = self.order or f"AO-{self.serial+3:08d}"
-            self.serial += 1
-            example = None if self.order else Example(number)
-            self.update(phase="starting", frame=None, seconds=0, counted=0, plc="idle",
-                        order=summary(example, example.order(None)) if example else None)
+            number = self.prepare()
             threading.Thread(target=self.worker, args=(number,), daemon=True).start()
             return True
 
+    def prepare(self):
+        number = self.order or f"AO-{self.serial+3:08d}"
+        self.serial += 1
+        example = None if self.order else Example(number)
+        self.update(phase="starting", frame=None, seconds=0, counted=0, plc="idle",
+                    order=summary(example, example.order(None)) if example else None)
+        return number
+
+    def broadcast(self):
+        if not self.example_host or self.order:
+            raise ValueError("A broadcast needs a public example host")
+        while True:
+            self.worker(self.prepare())
+            if self.state["phase"] == "stopped":
+                time.sleep(10)
+
     def worker(self, number):
         try:
-            produce(number, bool(self.order), self.update)
+            produce(number, bool(self.order), self.update, self.prepare if self.example_host else None)
         except Exception as error:
             print("Line stopped:", str(error) if isinstance(error, bridge.Stop) else type(error).__name__)
             self.update(phase="stopped")
@@ -136,6 +149,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass
 
     def do_POST(self):
+        if self.server.factory.example_host:
+            return self.send_error(405)
         origin = self.allowed_origin()
         if (self.path != "/start" or self.server.factory.order or not origin or
                 self.headers.get("Origin") != origin or
@@ -169,6 +184,8 @@ def main():
             server.factory.start()
             threading.Event().wait()
         else:
+            if args.example_host:
+                threading.Thread(target=server.factory.broadcast, daemon=True).start()
             server.serve_forever()
 
 

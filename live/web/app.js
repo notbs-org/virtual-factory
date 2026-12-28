@@ -39,7 +39,8 @@ function show(state) {
   const { phase, connected, plc, frame, counted, seconds } = state;
   showOrder(state.order);
   el("company").hidden = connected;
-  el("mode").textContent = connected ? "NABS · Live-Auftrag" : "Beispiel · Lokale Buchungen";
+  el("mode").textContent = state.watching ? "Live-Simulation · Nur ansehen" :
+    connected ? "NABS · Live-Auftrag" : "Beispiel · Lokale Buchungen";
   el("status").className = "dot " + (phase === "stopped" ? "warn" : "ok");
   el("status").textContent = labels[phase];
   el("plc").textContent = "SPS · " + (phase === "stopped" ? "Stopp" : modes[plc || "idle"]);
@@ -48,7 +49,7 @@ function show(state) {
     .map(t => String(Math.floor(t)).padStart(2, "0")).join(":");
   el("counted").textContent = counted;
   el("eye").textContent = frame?.eyes.eyeOut ? "Belegt" : "Frei";
-  start.hidden = connected;
+  start.hidden = connected || state.watching;
   start.disabled = !["idle", "done", "stopped"].includes(phase);
   start.querySelector("span").textContent = start.disabled ? labels[phase] + " …" :
     phase === "idle" ? "Produktion starten" : "Neuen Durchlauf starten";
@@ -60,6 +61,11 @@ function show(state) {
     done: connected ? "Auftrag in NABS abgeschlossen." : "Beispiel abgeschlossen. Alle Stücke wurden lokal gebucht.",
     stopped: "Der Durchlauf wurde gestoppt. Bitte die Meldung im Terminal prüfen."
   }[phase];
+  if (state.watching) {
+    el("hint").textContent = phase === "stopped" ? "Die Simulation startet gleich neu." :
+      phase === "done" ? "Sechs Stück fertig. Der nächste Beispielauftrag startet automatisch." :
+      "Die Linie produziert fortlaufend sechs Stück je Auftrag. Alle Buchungen sind simuliert.";
+  }
   display?.update(frame);
 }
 

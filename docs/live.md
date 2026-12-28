@@ -58,12 +58,14 @@ companies for a demonstration and integration tests.
 
 Only behind an HTTPS reverse proxy, start the container with
 `python -m live.server --example-host factory.example.org`, replacing the hostname
-with your own. This option excludes `--order`. Supply no ERP credentials. Give the
+with your own. The server continuously runs six-piece examples, including when nobody
+is watching. After each order the last carrier leaves the line and a new order starts.
+Every viewer shares the same run and controls only their own camera. The cell restarts
+after 60 orders to bound its history. This option excludes `--order`. Supply no ERP credentials. Give the
 proxy access to port 8090 on a private network and keep MQTT on a second internal
-network. Preserve `Host` and `Origin`, disable buffering on `/events`, limit concurrent
-streams and rate-limit `POST /start`. The start action accepts only the configured
-HTTPS origin and `X-Factory: example`. Anyone visiting can start a shared example;
-there is no user login. The regular Compose file remains local by default.
+network. Preserve `Host`, disable buffering on `/events`, limit concurrent streams and
+allow only GET and HEAD. The server rejects `POST /start` in this mode. The regular
+Compose file remains local with a manual start button.
 
 ## Sources and licenses
 
