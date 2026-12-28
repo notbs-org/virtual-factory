@@ -1,10 +1,12 @@
 (* An assembly line: a carrier stops at two robots, each fits one part, the counting eye counts the
    finished unit. One job at a time. Order is "<units to make>;<name of the job>", for example
    "6;AO-00000007;4". The line takes a new Order when it is free; the same one again changes
-   nothing. Report says "<order>;<good units>;<state>" with the state idle, running or done.
+   nothing. Hold pauses a job: belts and feeders stop, a robot finishes its move and starts no other.
+   Report says "<order>;<good units>;<state>" with the state idle, running, held or done.
    Each is one variable, so a count is never read together with another job's name. *)
 VAR_INPUT
   Order : STRING;
+  Hold : BOOL;
   Eye : BOOL;
   AtStation1, AtStation2 : BOOL;
   PartAReady, PartBReady : BOOL;
@@ -21,7 +23,7 @@ END_VAR
 VAR
   Active : STRING;
   Target, Good, Supplied : DINT;
-  Running, Moving : BOOL;
+  Running, Making, Moving : BOOL;
   Fitted1, Fitted2, Station2Taken : BOOL;
   Unit, Finished1, Finished2 : R_TRIG;
   Left1, Left2 : F_TRIG;
@@ -42,14 +44,16 @@ IF Unit.Q AND Running THEN
   Running := Good < Target;
 END_IF;
 
+Making := Running AND NOT Hold;
+
 (* the last unit still travels to the end *)
 RunOut(IN := Running, PT := T#3s);
-Moving := RunOut.Q;
+Moving := Making OR (RunOut.Q AND NOT Running);
 
 (* every unit takes one carrier and one part from each feeder *)
-CarrierFeed := Running AND Carriers - Supplied < Target;
-PartAFeed := Running AND PartsA < Supplied + Target;
-PartBFeed := Running AND PartsB < Supplied + Target;
+CarrierFeed := Making AND Carriers - Supplied < Target;
+PartAFeed := Making AND PartsA < Supplied + Target;
+PartBFeed := Making AND PartsB < Supplied + Target;
 FeederARun := Moving AND NOT PartAReady;
 FeederBRun := Moving AND NOT PartBReady;
 
@@ -58,8 +62,8 @@ Finished1(CLK := Robot1Done);
 Finished2(CLK := Robot2Done);
 IF Finished1.Q THEN Fitted1 := TRUE; END_IF;
 IF Finished2.Q THEN Fitted2 := TRUE; END_IF;
-Robot1Go := Running AND AtStation1 AND PartAReady AND Robot1Ready AND NOT Fitted1 AND NOT Belt1Run;
-Robot2Go := Running AND AtStation2 AND PartBReady AND Robot2Ready AND NOT Fitted2 AND NOT Belt2Run;
+Robot1Go := Making AND AtStation1 AND PartAReady AND Robot1Ready AND NOT Fitted1 AND NOT Belt1Run;
+Robot2Go := Making AND AtStation2 AND PartBReady AND Robot2Ready AND NOT Fitted2 AND NOT Belt2Run;
 
 (* a carrier leaves with its part, station 1 only into a free station 2 *)
 Left1(CLK := AtStation1);
@@ -70,12 +74,14 @@ Belt1Run := Moving AND (NOT AtStation1 OR (Fitted1 AND NOT Station2Taken));
 Belt2Run := Moving AND (NOT AtStation2 OR Fitted2);
 OutfeedRun := Moving;
 
-IF Running THEN Light := 1; ELSE Light := 2; END_IF;
+IF Making THEN Light := 1; ELSE Light := 2; END_IF;
 
 Report := CONCAT(Active, ';');
 Report := CONCAT(Report, DINT_TO_STRING(Good));
-IF Running THEN
+IF Making THEN
   Report := CONCAT(Report, ';running');
+ELSIF Running THEN
+  Report := CONCAT(Report, ';held');
 ELSIF Active = '' THEN
   Report := CONCAT(Report, ';idle');
 ELSE

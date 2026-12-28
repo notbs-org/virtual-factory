@@ -54,25 +54,29 @@ certificate, set `SSL_CERT_FILE` to its `ca.pem`.
 
 ## When something stops
 
-- **Bridge or broker:** start it again. The line goes on and the bridge catches up. A piece is
+- **Bridge:** the line pauses. Start the bridge again with the same order and it goes on. A piece is
   one command with a fixed ID, so it is booked once.
-- **NABS:** the bridge waits and repeats the same command.
+- **Broker:** nothing can reach the line, so it goes on. The bridge catches up when the broker is back.
+- **NABS:** the line pauses and the bridge repeats the same command until NABS is back. Both then go on.
 - **Line (Stop and Play):** its count is gone, and the bridge ends. Start it again; the line makes the
   pieces NABS still has open.
-- **A missing component, pieces reported by hand, or a cancelled order:** the bridge ends and says
-  so. The line does not notice and finishes its job.
+- **A missing component, pieces reported by hand, or a cancelled order:** the bridge ends, says
+  so and pauses the line. It notices when it books the next piece, so one more is finished by then.
+  Start it again with the same order to go on. After a cancelled order, clear the line with Stop and Play.
 
-[Five tests against a real installation](docs/test-report-2026-12-28.md) show what holds and what does not.
+[Five tests against a real installation](docs/test-report-2026-12-28.md) show what held and what did
+not before the line could be paused.
 
 ## The line's variables
 
 | Variable | Direction | Meaning |
 |---|---|---|
 | `Order` | to the line | `<parts to make>;<assembly order>;<pieces finished before>`; the same one again changes nothing |
-| `Report` | from the line | `<order>;<good parts>;<idle\|running\|done>` |
+| `Hold` | to the line | `true` pauses the job, `false` lets it go on |
+| `Report` | from the line | `<order>;<good parts>;<idle\|running\|held\|done>` |
 
-A real PLC that offers these two variables can take the simulator's place. Its safety functions stay
-in the PLC. The broker here has no login and listens on this computer only: do not expose it.
+A real PLC that offers these three variables can take the simulator's place. Its safety functions stay
+in the PLC; `Hold` is not one of them. The broker here has no login and listens on this computer only: do not expose it.
 
 ## Check
 
@@ -80,6 +84,6 @@ in the PLC. The broker here has no login and listens on this computer only: do n
 python3 test_bridge.py     # needs mosquitto and paho-mqtt
 ```
 
-The line's own test, `line/tests/order.test.json`, runs in the simulator.
+The line's own tests in `line/tests` run in the simulator.
 
 [Apache-2.0](LICENSE)

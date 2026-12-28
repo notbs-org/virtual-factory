@@ -157,7 +157,7 @@ All messages of the bridge and the reasons NABS gives it are English; the screen
 In this repository, first to last:
 
 1. **Tell the line to stop** when the bridge stops, and let it pause while NABS is away. This closes the
-   gap in tests 2, 3 and 4.
+   gap in tests 2, 3c and 4. *Done the same day, see below.*
 2. Notice a changed quantity: compare the sales order's quantity, or have NABS say it (below).
 3. Plain messages: one when NABS goes away and one when it is back, without numbers from the program.
 
@@ -168,6 +168,21 @@ For NABS to decide; nothing was changed there:
 2. Combine equal completions in the assembly order and the order file ("300 Stück, 11:10 to 11:16").
 3. Show the API access as the source of a booking instead of "Person".
 4. Point out serial-numbered parts that were built in but not recorded.
+
+## Afterwards: the line can be paused
+
+The bridge now pauses the line (`Hold`) while NABS is away and whenever it ends before the job does; if it is
+killed, the broker does it. Tried on a fresh installation of the same release, each time with 10 pieces:
+
+| Case | Before | Now |
+|---|---|---|
+| Bridge killed after piece 3 | line goes on | paused at 3 for 20 seconds, then 10 made and booked |
+| NABS unreachable for 35 seconds | line goes on | paused at 4, then 10 made and booked, without help |
+| Order cancelled after piece 3 | line makes 10, NABS has 3 | paused at 4, NABS has 3 |
+| Parts for only some of 10 | with parts for 6: line makes 10, NABS has 6 | with parts for 3: paused at 4, NABS has 3; 10 made and booked once the parts were there |
+
+One unit too many remains: the bridge hears of a cancelled order or a missing part only when it books
+the next piece. While the broker is away, nothing can reach the line and it goes on.
 
 ## Limits of these tests
 

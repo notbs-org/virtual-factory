@@ -39,6 +39,7 @@ class Nabs(http.server.ThreadingHTTPServer):
     def __init__(self, quantity=10):
         super().__init__(("127.0.0.1", 0), Handler)
         self.quantity, self.commands, self.lose, self.refuse = quantity, {}, 0, None
+        self.away = False
         self.token, self.lock = 0, threading.Lock()
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
@@ -76,6 +77,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         nabs = self.server
         with nabs.lock:
+            if nabs.away:
+                return self.answer(503, {})
             if self.path == "/token":
                 nabs.token += 1
                 return self.answer(200, {"access_token": str(nabs.token)})
@@ -115,10 +118,10 @@ class Line:
         threading.Thread(target=self.work, daemon=True).start()
 
     def reset(self):
-        self.job, self.target, self.good, self.running = "", 0, 0, False
+        self.job, self.target, self.good, self.running, self.hold = "", 0, 0, False, False
 
     def publish(self):
-        state = "running" if self.running else "done" if self.job else "idle"
+        state = ("held" if self.hold else "running") if self.running else "done" if self.job else "idle"
         self.client.publish("oip/tags/Report", f"{self.job};{self.good};{state}", retain=True)
 
     def connected(self, client, *_):
@@ -130,6 +133,9 @@ class Line:
     def written(self, _client, _data, message):
         order = message.payload.decode()
         with self.lock:
+            if message.topic.endswith("/Hold"):
+                self.hold = order == "true"
+                return self.publish()
             if not self.running and order != self.job:
                 self.job, self.target = order, int(order.split(";")[0])
                 self.good, self.running = 0, True
@@ -139,7 +145,7 @@ class Line:
         while self.working:
             time.sleep(0.15)
             with self.lock:
-                if self.running:
+                if self.running and not self.hold:
                     self.good += 1
                     self.made += 1
                     self.running = self.good < self.target
@@ -153,6 +159,12 @@ class Line:
     def stop(self):
         self.working = False
         self.client.loop_stop()
+
+
+def mqtt_message(topic, text):
+    message = mqtt.MQTTMessage(topic=topic.encode())
+    message.payload = text.encode()
+    return message
 
 
 class Exactly(unittest.TestCase):
@@ -197,6 +209,13 @@ class Exactly(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "it takes too long")
             time.sleep(0.02)
 
+    def assertPaused(self):
+        self.until(lambda: self.line.hold)
+        made = self.line.made
+        time.sleep(0.6)
+        self.assertEqual(self.line.made, made)
+        self.assertLess(made, 10)
+
     def finished(self, process, made=10):
         output, _ = process.communicate(timeout=40)
         self.assertEqual(process.returncode, 0, output)
@@ -216,12 +235,30 @@ class Exactly(unittest.TestCase):
             time.sleep(0.4)
         self.finished(self.bridge())
 
-    def test_bridge_is_away_until_the_line_is_done(self):
+    def test_line_pauses_without_the_bridge(self):
         process = self.bridge()
         self.until(lambda: len(self.nabs.commands) >= 2)
         self.end(process)
-        self.until(lambda: self.line.good == 10)
+        self.assertPaused()
         self.finished(self.bridge())
+
+    def test_bridge_is_away_until_the_line_is_done(self):
+        """Broker and bridge are gone together, so nothing can pause the line."""
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 2)
+        self.end(self.broker)
+        self.end(process)
+        self.until(lambda: self.line.good == 10)
+        self.start_broker()
+        self.finished(self.bridge())
+
+    def test_line_pauses_while_nabs_is_away(self):
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 3)
+        self.nabs.away = True
+        self.assertPaused()
+        self.nabs.away = False
+        self.finished(process)
 
     def test_broker_restarts(self):
         process = self.bridge()
@@ -254,6 +291,21 @@ class Exactly(unittest.TestCase):
         output, _ = self.bridge().communicate(timeout=20)
         self.assertIn("missing 2 SPR-1", output)
         self.assertEqual(self.nabs.commands, {})
+        self.assertPaused()
+        self.nabs.refuse = None
+        self.finished(self.bridge())
+
+    def test_another_order_leaves_the_line_alone(self):
+        self.line.written(None, None, mqtt_message("oip/set/Order", "50;AO-00000001;0"))
+        output, _ = self.bridge().communicate(timeout=20)
+        self.assertIn("busy with 50;AO-00000001;0", output)
+        self.assertFalse(self.line.hold)
+        self.line.hold = True
+        with self.line.lock:
+            self.line.publish()
+        output, _ = self.bridge().communicate(timeout=20)
+        self.assertIn("unfinished pieces of 50;AO-00000001;0", output)
+        self.assertTrue(self.line.hold)
 
     def test_pieces_reported_by_hand_stop_it(self):
         process = self.bridge()
@@ -263,6 +315,7 @@ class Exactly(unittest.TestCase):
         output, _ = process.communicate(timeout=20)
         self.assertNotEqual(process.returncode, 0)
         self.assertIn("by hand", output)
+        self.assertPaused()
 
 
 if __name__ == "__main__":
