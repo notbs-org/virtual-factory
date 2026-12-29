@@ -86,6 +86,36 @@ gemeldet" although assembly orders were reported finished the same minute.
 - A link to a bill of materials or a customer order without the company in the address says "Dieser Link gehört zu einer Firma, in der du das nicht öffnen darfst", even for the administrator of the only company. Assembly orders open without it.
 - axe: the info symbol at "Gültig am" in the list of bills of materials is too small to hit (target size).
 
+## Checked again on 2026.12.29.8
+
+The same orders and clicks on 2026.12.29.8. Manufacturing, Inventory and Sales did not change in that release; the workload got a
+chart next to the figures.
+
+| Point | 2026.12.29.8 |
+|---|---|
+| 1 "Was fehlt" leads to "nothing is missing" | open |
+| 2 list of assembly orders | open |
+| 3 assembly order without group, hours, day | open |
+| 4 "0 %" everywhere | **solved in the chart**, unchanged in the figures |
+| 4 keyboard (94 stops now), weeks on the phone, "1 ×" | open |
+| 5 "Bauen" | open |
+| 6 old version first, search opens a product file | open |
+| 7 "versandbereit", link without the company | open |
+| [Workload page](test-report-2026-12-29-workload-page.md), 1: finished machines are "Wird zu spät" | open |
+| Workload page, 2: "Wird zu spät (0)" with a week at 125 % | open |
+| Workload page, 3: "Ohne Stunden" (12 of 22) | open |
+| Workload page, 4: quotations | **solved in the chart** up to a full week, see below |
+
+![The chart: columns against a dashed line for the full week](images/workload-chart.png)
+
+The chart is the better view: empty weeks are empty, 137 % stands higher than 125 %, the full week is a line, the choice survives a reload.
+No findings from axe; phone and dark mode work. Four things would make it better:
+
+- **Overload by quotations has no number.** "Inbetriebnahme" in week 4 is at 189 % with them, without a warning or a figure. "Fräsen" in week 3 says 132 % on top of a column of 168 %.
+- **It is tall.** Seven groups take more than a screen, the orders come after that. *Better:* rows half as high.
+- **Which view is on** is hard to see: both buttons look nearly the same.
+- **The chart should be the default.** Who does not find the button still sees "0 %" everywhere.
+
 ## Order of work
 
 | | Point | Who |
@@ -93,6 +123,6 @@ gemeldet" although assembly orders were reported finished the same minute.
 | first | 1 main button by reason; 7 wording | UI |
 | first | 6 newest version first | UI |
 | next | 2 list with date and "can be built" | Core, then UI |
-| next | 4 empty weeks, line with overload, keyboard | UI |
+| next | 4 chart as default with a number for quotations, line with overload, keyboard | UI |
 | then | 3 step linked to its assembly order | Core, then UI |
 | then | 5 name, 6 the rest | UI |
