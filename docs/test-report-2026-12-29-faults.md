@@ -123,6 +123,10 @@ stock agree. Fixed since the results above:
 
 What the workload page looks like with these lines: [report](test-report-2026-12-29-workload-page.md).
 
+## All cases on NABS 2026.12.29.9
+
+All 18 cases again, because Manufacturing, Inventory and Sales changed: everything as expected. 2026.12.29.10 has the same services.
+
 ## Wishes
 
 - **Bridge:** without parts it ends, and somebody has to start it again after every delivery. It could wait and go on once parts are reserved.

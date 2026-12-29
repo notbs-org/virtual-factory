@@ -130,6 +130,25 @@ Most important first. The first three solve most of it.
 
 Not needed for a shop like this, as far as the test shows: shift models (hours per day were enough), an optimiser, or a plan per machine.
 
+## Checked again on 2026.12.29.9
+
+The full shop on a fresh installation, and the single questions. 2026.12.29.10 has the same services.
+
+| | .8 | **.9** |
+|---|---|---|
+| Late orders that NABS names | 27 of 43 | 27 of 43 |
+| False alarms | 22 | 22; still 6 once begun steps are corrected |
+| Late orders with "too late" **or the new "Woche zu voll"** | – | **41 of 43**, but also on 108 of the 157 orders that will be in time |
+| 50 of 100 pieces finished | all hours open | **half the hours open** |
+| All pieces finished, no step reported | all hours open | **none open** |
+| 97 of 100, rest not built | all hours open | the hours of 3 pieces, as long as the customer order says 100 |
+| Quantity changed from 100 to 200, or to 40 | hours stay | hours stay |
+| Hours `2.50` | refused | refused |
+| 1 January | work planned | work planned (80 orders) |
+
+So the last sentence of point 2 is done, and "Woche zu voll" now warns honestly that a date is only the earliest. **Points 1 and 3
+are the ones that count now**: "begun" removes 16 of the 22 false alarms, and the queue would say which of the many marked orders are really hit.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS. The remaining days of the 69 steps, the table of five sets and

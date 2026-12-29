@@ -70,6 +70,9 @@ waiting lines only take v1.0. `Pool::adopt` gives such stock v1.0 only at the ne
 
 ### 2. A work step does not know its assembly order
 
+**Solved in 2026.12.29.9:** 20 h for 100 pieces are 10 h after 50 and none after 100, and taking a piece back opens them again
+(the last from the contract, not tested). A step can name its assembly order.
+
 Steps belong to the customer order. Observed with 8 h planned for 4 pieces: after 2 pieces still 8 h, after all 4,
 with the assembly order `completed`, still 8 h and not done. So the workload stays too high until somebody
 reports "Done" as well. The test had to write the assembly order's number into the title of the step.

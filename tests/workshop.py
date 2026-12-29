@@ -20,6 +20,7 @@ import os
 import random
 import sys
 import uuid
+import zoneinfo
 
 DAY = datetime.timedelta(days=1)
 SHIFT_START = 6  # o'clock
@@ -343,7 +344,9 @@ class Clerk:
 if __name__ == "__main__":
     if sys.argv[1:2] not in (["plan"], ["run"]) or len(sys.argv) > 3:
         sys.exit(__doc__)
-    shop = Workshop(datetime.date.today(), *map(float, sys.argv[2:]))
+    # NABS works with the German day.
+    today = datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Berlin")).date()
+    shop = Workshop(today, *map(float, sys.argv[2:]))
     shop.tell()
     if sys.argv[1] == "run":
         Clerk(shop).run()

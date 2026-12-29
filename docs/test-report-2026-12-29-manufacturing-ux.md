@@ -116,7 +116,40 @@ No findings from axe; phone and dark mode work. Four things would make it better
 - **Which view is on** is hard to see: both buttons look nearly the same.
 - **The chart should be the default.** Who does not find the button still sees "0 %" everywhere.
 
-## Order of work
+## Checked again on 2026.12.29.9 and .10
+
+The same orders and clicks, plus the 330 orders of the [workshop](test-report-2026-12-29-workshop.md). **Most of this report is solved.**
+2026.12.29.10 changed only the interface; the open points below are the same there.
+
+| Point | 2026.12.29.9 and .10 |
+|---|---|
+| 1 "Was fehlt" leads to "nothing is missing" | **solved**: the main button is "AO-00000358 öffnen", the order that builds the missing part |
+| 2 list of assembly orders | **solved**: open ones by delivery date, "30 von 30 baubar", "Kann gebaut werden" or "Wartet auf Teile" |
+| 3 assembly order without group, hours, day | **solved**: "Endmontage Nord · 24 h · KW 2", as a link |
+| 4 "0 %" everywhere, "1 ×", overload hidden on the phone | **solved**: empty weeks are empty, "2 Plätze · 80 Std./Woche", a line "Zu voll" with links |
+| 4 keyboard | open: 127 stops with 19 groups and a full shop (94 before with fewer groups, so not comparable) |
+| 5 "Bauen" | **solved**: "Auf Lager bauen", "Noch nichts auf Lager gebaut" |
+| 6 old version first | **solved**: v1.1 first, the other marked "ältere Version" |
+| 6 search in the bills of materials opens a product file | open |
+| 7 "versandbereit" | **solved**: "für AO-00000359 reserviert" |
+| 7 link without the company | solved for bills of materials, **open for customer orders** |
+| [Workload page](test-report-2026-12-29-workload-page.md), 1: finished machines are "Wird zu spät" | **solved** |
+| Workload page, 2: "Wird zu spät (0)" with a full week | **solved**: "Woche zu voll" and "frühestens 11.01.2027" |
+| Workload page, 3: "Ohne Stunden" | **solved**: 5 of 363 |
+
+![An assembly order that waits names the order that builds its part](images/assembly-next-step.png)
+
+![The workload with the line of full weeks](images/workload-too-full.png)
+
+No findings from axe on the chart at 1360 px, on the phone and in dark mode, nor on the customer order and the assembly order in .10.
+There an order that waits for all its parts no longer offers "Fertig melden". Still open:
+
+- **The chart is not the default.** With a new browser the figures come first.
+- **Overload by quotations still has no number**: "Inbetriebnahme" in week 4 stands high above the line without a figure, and is not in the line "Zu voll".
+- **Rows are 110 px high.** With 19 groups the orders are three screens further down. *Better:* half as high.
+- **"Woche zu voll" marks 133 of 363 orders** in a full shop. That is honest, but too many to act on; see [the queue](test-report-2026-12-29-workshop.md#for-the-core).
+
+## Order of work on 2026.12.29.8
 
 | | Point | Who |
 |---|---|---|
