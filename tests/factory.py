@@ -45,7 +45,8 @@ class Office:
         for order in cls.made:
             now = office.assembly(order)
             if now["state"] == "open":
-                office.call("PUT", f"/manufacturing/assembly-orders/{order['id']}/quantity", {"quantity": now["completed"]})
+                # Refused if a taken-back piece keeps its product file; that order stays open.
+                office.ask("PUT", f"/manufacturing/assembly-orders/{order['id']}/quantity", {"quantity": now["completed"]})
 
     def _open(self, url, data, headers, method):
         request = urllib.request.Request(url, data, headers, method=method)
@@ -84,9 +85,9 @@ class Office:
         if quantity:
             self.call("POST", "/inventory/stock-corrections", {
                 "command_id": str(uuid.uuid4()), "sku": sku, "reason": "Virtual factory test",
-                "counted": {"value": str(self.stock(sku) + quantity), "unit": unit}})
+                "counted": {"value": f"{(self.stock(sku) + quantity).normalize():f}", "unit": unit}})
 
-    def order(self, sku, quantity, parts_for=None):
+    def order(self, sku, quantity, parts_for=None, price=None):
         """A customer order with its assembly order, and free parts for so many pieces of it."""
         self.add(sku, -self.stock(sku, "available"))  # or the order would take finished pieces from stock
         for line in self.call("GET", f"/manufacturing/boms/{sku}/v1.0")["lines"]:
@@ -96,7 +97,8 @@ class Office:
         quotation = str(uuid.uuid4())
         for customer in self.call("GET", "/partners?role=customer&limit=20")["items"]:
             status, answer = self.ask("POST", "/sales/quotations", {"id": quotation, "offer": {
-                "customer_id": customer["id"], "lines": [{"sku": sku, "quantity": ea(quantity)}]}})
+                "customer_id": customer["id"], "lines": [{"sku": sku, "quantity": ea(quantity)} | ({} if price is None else {
+                    "unit_price": {"amount": price, "currency": "EUR", "per": ea(1)}})]}})
             if status == 201:
                 break
         else:
@@ -113,9 +115,12 @@ class Office:
             if status == 200 and answer.get("lines"):
                 break
             time.sleep(0.3)
+        return self.build(sales["id"], sales["lines"][0]["id"], quantity)
+
+    def build(self, sales_order, line, quantity):
+        """An assembly order for a line of the customer order, or for a part of a machine on it."""
         order = self.call("POST", "/manufacturing/assembly-orders", {
-            "id": str(uuid.uuid4()), "sales_order_id": sales["id"], "line_id": sales["lines"][0]["id"],
-            "quantity": ea(quantity)})
+            "id": str(uuid.uuid4()), "sales_order_id": sales_order, "line_id": line, "quantity": ea(quantity)})
         self.made.append(order)
         return order
 

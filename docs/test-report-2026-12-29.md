@@ -48,5 +48,20 @@ Stock and movements match NABS in `shared` and `lowered`.
 2. **A wrong serial number gets the reason `serial_numbers_needed`,** as if none had been given. So does one
    that was taken back already.
 
-Not tested: parts in metres and kilograms, `already_installed`, `not_in_stock`, and taking back while only
-some of the pieces are shipped.
+3. **A numbered piece that was taken back has to be built.** Its serial number and product file stay, so
+   lowering the assembly order below it is 409 `pieces_finished`. This follows the contract, but whoever
+   reported a piece of an order that is no longer wanted cannot close that order this way.
+
+## Afterwards: measured parts, built-in pieces, part deliveries
+
+Same release, no line needed. Everything matched.
+
+| Case | Result |
+|---|---|
+| `measured`: 7 pieces with 2.345 m, 0.125 kg and 2 pieces of parts each; 4 taken back at once, then one by one | After each step stock, reservation and consumption are exactly what they were with that many pieces. At the end 16.415 m and 0.875 kg are used. |
+| `built_in`: a part built beforehand is in a finished machine, without and with serial numbers | 409 `already_installed`, nothing moved. Once the machine is taken back, the part can be, too. |
+| `gone`: a finished piece was counted out of the stock | 409 `not_in_stock`, nothing moved |
+| `partly_shipped`: 1 of 3 pieces shipped, without and with serial numbers | The 2 in stock can be taken back, finished again and shipped; the shipped one is 409 `already_shipped`. |
+
+Without serial numbers NABS cannot tell pieces apart: it takes back those that are still in stock, whichever
+report is named.

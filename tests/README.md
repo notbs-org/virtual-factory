@@ -15,6 +15,10 @@ finish orders.
 | `lowered` | The office lowers the order from 10 to 5 pieces while the line runs. Check that the line is held at 5, clear it with Stop and Play, then check the next 2 pieces. |
 | `taken_back` | A piece too many is reported by hand, taken back and finished again; then take-backs that must be refused, such as of a shipped piece. Needs no line. |
 | `interrupted` | A piece the line made is taken back while it runs. The bridge has to stop the line and say why. |
+| `measured` | Pieces with parts in metres and kilograms are taken back. Needs no line, nor do the next three. |
+| `partly_shipped` | 1 of 3 pieces is shipped; the others can be taken back, this one cannot. |
+| `built_in` | A piece in a finished machine cannot be taken back until the machine is. |
+| `gone` | A finished piece that is no longer in stock cannot be taken back. |
 
 ## Run
 
@@ -22,7 +26,8 @@ finish orders.
 2. Create a second API access for the office and set `OFFICE_CLIENT_ID` and `OFFICE_CLIENT_SECRET`. Its role needs
    `inventory.reservation.read`, `inventory.shipment.write`, `inventory.stock-correction.write`, `inventory.warehouse-stock.read`,
    `inventory.warehouse-stock.journal.read`, `manufacturing.assembly-order.complete`, `manufacturing.assembly-order.create`,
-   `manufacturing.assembly-order.read`, `manufacturing.plan.read`, `master-data.article.read`,
+   `manufacturing.assembly-order.read`, `manufacturing.plan.read`, `master-data.article.read`, `master-data.article.register`,
+   `master-data.article-unit-roles.write`, `manufacturing.bom-revision.draft`, `manufacturing.bom-revision.release`,
    `master-data.company-profile.read`, `master-data.partner.read`, `sales.order.confirm`,
    `sales.order.draft.create`, `sales.order.read`, `sales.quotation.convert`, `sales.quotation.draft.write`,
    `sales.quotation.issue`, `sales.quotation.read` and `sales.quotation.record-decision`.

@@ -9,6 +9,7 @@ import re
 import sys
 import time
 import uuid
+from decimal import Decimal
 from pathlib import Path
 
 from factory import Books, Bridge, Lines, Office, ea, log
@@ -242,7 +243,138 @@ def interrupted():
     return test.agree
 
 
-CASES = {case.__name__: case for case in (parallel, speed, shared, lowered, taken_back, interrupted)}
+def article(office, sku, components):
+    """An assembly made for these tests, unless it is there from an earlier run."""
+    if office.ask("GET", f"/manufacturing/boms/{sku}/v1.0")[0] == 404:
+        office.call("POST", "/manufacturing/boms:import", {"sku": sku, "name": f"Test {sku}", "components": components})
+        office.call("POST", f"/manufacturing/boms/{sku}/draft/release", {"expected_version": 1})
+
+
+def measured():
+    """Pieces with parts in metres and kilograms are taken back, to the last decimal."""
+    office, sku = Office(), "VF-CABINET"
+    article(office, sku, [
+        {"sku": "VF-CABLE", "name": "Cable", "quantity": "2.345", "unit": "M"},
+        {"sku": "VF-GREASE", "name": "Grease", "quantity": "0.125", "unit": "KG"},
+        {"sku": "VF-SENSOR", "name": "Sensor", "quantity": "2", "unit": "EA"}])
+    order = office.order(sku, 7, price="250")
+    test = TakeBack(office, order)
+    states = [test.state()]
+    log("nothing finished:", states[0])
+    for _ in range(3):
+        test.report()
+        states.append(test.state())
+    log("3 finished:", states[3])
+    several, answer = test.report(quantity=ea(4))
+    test.expect("4 more in one report", (answer, test.state()["state"]), ((201, None), "completed"))
+    test.expect("all 4 taken back", test.take(several, quantity=ea(4)), (201, None))
+    test.expect("as with 3", test.state(), states[3])
+    for left, completion in ((2, 0), (1, 1), (0, 2)):  # the oldest first
+        completion = office.assembly(order)["completions"][completion]["command_id"]
+        test.expect("one taken back", test.take(completion), (201, None))
+        test.expect(f"as with {left}", test.state(), states[left])
+    test.report(quantity=ea(7))
+    done = test.state()
+    test.expect("all finished", (done["state"], done["consumed"]), ("completed", ["16.415", "0.875", "14"]))
+    return test.agree
+
+
+def partly_shipped():
+    """1 of 3 pieces is shipped. The other 2 can be taken back, the shipped one cannot."""
+    agree = True
+    for sku, serial in ((ARTICLE, False), ("BG-4005", True)):  # without and with serial numbers
+        office = Office()
+        order = office.order(sku, 3, price="250")
+        test = TakeBack(office, order)
+        names = [f"VF-{uuid.uuid4().hex[:8]}" for _ in range(3)]
+        each = [{"serial_numbers": [name]} if serial else {} for name in names]
+        pieces = [test.report(**more)[0] for more in each]
+        path = f"/inventory/sales-orders/{order['sales_order_id']}/shipments"
+
+        def ship(which):
+            line = {"line_id": order["line_id"], "quantity": ea(len(which))}
+            if serial:
+                line["serial_numbers"] = [names[piece] for piece in which]
+            return office.ask("POST", path, {"command_id": str(uuid.uuid4()), "lines": [line]})[0]
+
+        test.expect(f"{sku}: 1 of 3 shipped", ship([0]), 201)
+        shipped = test.state()
+        if serial:
+            test.expect("the shipped piece", test.take(pieces[0], **each[0]), (409, "already_shipped"))
+            test.expect("nothing moved", test.state(), shipped)
+        for piece in (1, 2):
+            test.expect("a piece in stock", test.take(pieces[piece], **each[piece]), (201, None))
+        now = test.state()
+        test.expect("1 finished, 2 fewer in stock", (now["completed"], shipped["article"] - now["article"]), (1, 2))
+        test.expect("the shipped piece", test.take(pieces[0], **each[0]), (409, "already_shipped"))
+        for piece in (1, 2):
+            test.expect("finished again", test.report(**each[piece])[1], (201, None))
+        test.expect("as before", test.state(), shipped)
+        test.expect("the rest shipped", ship([1, 2]), 201)
+        agree &= test.agree
+    return agree
+
+
+def built_in():
+    """A piece built beforehand goes into a machine. It cannot be taken back until the machine is."""
+    agree = True
+    screws = [{"sku": "VF-SCREW", "name": "Screw", "quantity": "4", "unit": "EA"}]
+    article(Office(), "VF-GUARD", screws)
+    article(Office(), "VF-STATION", screws + [
+        {"sku": "VF-GUARD", "name": "Test VF-GUARD", "quantity": "1", "unit": "EA", "components": screws}])
+    for sku in ("VF-STATION", "BG-4002"):  # its parts without and with serial numbers
+        office = Office()
+        machine = TakeBack(office, office.order(sku, 1, parts_for=0, price="900"))
+        coverage = office.call("GET", f"/inventory/sales-orders/{machine.order['sales_order_id']}/stock-coverage")
+        parts = []
+        for line in coverage["lines"]:
+            if not line.get("assembly_order_id"):
+                continue
+            if not line.get("assembled"):
+                office.add(line["sku"], Decimal(line["outstanding"]["value"]), line["outstanding"]["unit"])
+                continue
+            for part in office.call("GET", f"/manufacturing/boms/{line['sku']}/v1.0")["lines"]:
+                per = part.get("quantity") or ea(part["pieces"])
+                office.add(part["sku"], Decimal(per["value"]), per["unit"])
+            parts.append(TakeBack(office, office.build(
+                machine.order["sales_order_id"], line["line_id"], int(line["outstanding"]["value"]))))
+        log(f"{sku}: built beforehand:", [part.order["sku"] for part in parts])
+        assert parts, "the machine needs a part built beforehand"
+        reports = []
+        for part in parts:
+            completion, answer = part.report()
+            machine.expect("part finished", answer, (201, None))
+            machine.expect("part taken back before it is used", part.take(completion), (201, None))
+            reports.append(part.report()[0])
+        whole, answer = machine.report()
+        machine.expect("machine finished", answer, (201, None))
+        before = [part.state() for part in parts]
+        for part, completion in zip(parts, reports):
+            machine.expect("part in the machine", part.take(completion), (409, "already_installed"))
+        machine.expect("nothing moved", [part.state() for part in parts], before)
+        machine.expect("machine taken back", machine.take(whole), (201, None))
+        for part, completion in zip(parts, reports):
+            machine.expect("now the part", part.take(completion), (201, None))
+            machine.expect("part open again", part.state()["state"], "open")
+        agree &= machine.agree
+    return agree
+
+
+def gone():
+    """A finished piece is no longer in stock: somebody counted one less."""
+    office = Office()
+    test = TakeBack(office, office.order(ARTICLE, 2))
+    completion, _ = test.report()
+    office.add(ARTICLE, -1)
+    before = test.state()
+    log("counted one less:", before)
+    test.expect("the missing piece", test.take(completion), (409, "not_in_stock"))
+    test.expect("nothing moved", test.state(), before)
+    return test.agree
+
+
+CASES = {case.__name__: case for case in (
+    parallel, speed, shared, lowered, taken_back, interrupted, measured, partly_shipped, built_in, gone)}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in CASES:
