@@ -19,13 +19,15 @@ finish orders.
 | `partly_shipped` | 1 of 3 pieces is shipped; the others can be taken back, this one cannot. |
 | `built_in` | A piece in a finished machine cannot be taken back until the machine is. |
 | `gone` | A finished piece that is no longer in stock cannot be taken back. |
+| `bottleneck` | One line makes parts for two others. One of these is overbooked in NABS, then breaks down in the middle of an order. A small foreman program (`shop.py`) proposes another line or longer hours, the test agrees, and the lines follow what NABS has stored. Start the lines with `4 2 1`. |
 
 ## Run
 
 1. Start the broker and set the variables for `bridge.py` as in the [README](../README.md).
 2. Create a second API access for the office and set `OFFICE_CLIENT_ID` and `OFFICE_CLIENT_SECRET`. Its role needs
    `inventory.reservation.read`, `inventory.shipment.write`, `inventory.stock-correction.write`, `inventory.warehouse-stock.read`,
-   `inventory.warehouse-stock.journal.read`, `manufacturing.assembly-order.complete`, `manufacturing.assembly-order.create`,
+   `inventory.warehouse-stock.journal.read`, `manufacturing.settings.write`, `manufacturing.workload.read`,
+   `manufacturing.workload.write`, `manufacturing.assembly-order.complete`, `manufacturing.assembly-order.create`,
    `manufacturing.assembly-order.read`, `manufacturing.plan.read`, `master-data.article.read`, `master-data.article.register`,
    `master-data.article-unit-roles.write`, `manufacturing.bom-revision.draft`, `manufacturing.bom-revision.release`,
    `master-data.company-profile.read`, `master-data.partner.read`, `sales.order.confirm`,

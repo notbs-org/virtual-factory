@@ -7,6 +7,7 @@ import datetime
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import threading
@@ -87,10 +88,10 @@ class Office:
                 "command_id": str(uuid.uuid4()), "sku": sku, "reason": "Virtual factory test",
                 "counted": {"value": f"{(self.stock(sku) + quantity).normalize():f}", "unit": unit}})
 
-    def order(self, sku, quantity, parts_for=None, price=None):
+    def order(self, sku, quantity, parts_for=None, price=None, delivery=None, count=True):
         """A customer order with its assembly order, and free parts for so many pieces of it."""
         self.add(sku, -self.stock(sku, "available"))  # or the order would take finished pieces from stock
-        for line in self.call("GET", f"/manufacturing/boms/{sku}/v1.0")["lines"]:
+        for line in self.call("GET", f"/manufacturing/boms/{sku}/v1.0")["lines"] if count else ():
             per = line.get("quantity") or ea(line["pieces"])
             pieces = quantity if parts_for is None else parts_for
             self.add(line["sku"], Decimal(per["value"]) * pieces - self.stock(line["sku"], "available"), per["unit"])
@@ -109,7 +110,7 @@ class Office:
         self.call("POST", path + "/accept", {"expected_revision": 2})
         sales = self.call("POST", path + "/conversion", {
             "command_id": str(uuid.uuid4()), "expected_revision": 3,
-            "delivery_date": str(now.date() + datetime.timedelta(days=30))})
+            "delivery_date": str(delivery or now.date() + datetime.timedelta(days=30))})
         for _ in range(60):
             status, answer = self.ask("GET", f"/inventory/sales-orders/{sales['id']}/stock-coverage")
             if status == 200 and answer.get("lines"):
@@ -185,7 +186,8 @@ class Bridge:
         self.line, self.said = line, []
         self.process = subprocess.Popen(
             [sys.executable, "-u", HERE.parent / "bridge.py", number, *arguments],
-            env={**os.environ, "MQTT_TOPIC": line}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            env={**os.environ, "MQTT_TOPIC": line}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))  # also when started in the background
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
 

@@ -3,7 +3,7 @@
 //   node tests/lines.mjs 0.5 1 2        lines line1, line2 and line3 at half, normal and double speed
 //
 // SIM_URL is a development server of Open Industry Project (see README.md). Control: HTTP on
-// 127.0.0.1:5300, with /restart?line=1 (Stop and Play), /speed?line=1&x=2, /state.
+// 127.0.0.1:5300, with /restart?line=1 (Stop and Play), /stop?line=1, /speed?line=1&x=2, /state.
 import { createRequire } from 'node:module'
 import http from 'node:http'
 
@@ -61,6 +61,8 @@ http
         await page.waitForTimeout(800)
         await page.evaluate(() => window.__oip.controller.run())
         await page.waitForTimeout(1500)
+      } else if (pathname === '/stop') {
+        await page.evaluate(() => window.__oip.controller.stop())
       } else if (pathname === '/speed') {
         await page.evaluate((x) => window.__oip.controller.setTimeScale(x), Number(searchParams.get('x')))
       }

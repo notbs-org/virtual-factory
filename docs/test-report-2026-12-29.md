@@ -1,7 +1,8 @@
 # Test report, 29 December 2026: taking a finished piece back
 
 NABS 2026.12.28.14, demo company, synthetic data only. The cases are in [`tests`](../tests/README.md).
-Nothing in NABS was changed.
+Nothing in NABS was changed. What is open for the Core is
+[in one list](test-report-2026-12-29-bottleneck.md#for-the-core).
 
 ## In NABS: `taken_back`
 

@@ -3,6 +3,7 @@
     python3 tests/run.py CASE
 """
 
+import datetime
 import json
 import os
 import re
@@ -13,6 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from factory import Books, Bridge, Lines, Office, ea, log
+from shop import Foreman, Shop, group, step
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bridge import booked_since
@@ -373,8 +375,84 @@ def gone():
     return test.agree
 
 
+def bottleneck():
+    """One line makes parts for two others. One of these is overbooked, then breaks down in the middle of an order."""
+    office, lines = Office(), Lines()
+    screws = [{"sku": "VF-SCREW", "name": "Screw", "quantity": "4", "unit": "EA"}]
+    article(office, "VF-GUARD", screws)
+    article(office, "VF-STATION", screws + [
+        {"sku": "VF-GUARD", "name": "Test VF-GUARD", "quantity": "1", "unit": "EA", "components": screws}])
+    foreman = Foreman(office, {"Vormontage": [], "Endmontage Nord": ["Endmontage Süd"],
+                               "Endmontage Süd": ["Endmontage Nord"]},
+                      agree=lambda _: log("MENSCH: ja") or True)
+    before = foreman.groups()
+    parts, north, south = group("Vormontage", 8), group("Endmontage Nord", 8), group("Endmontage Süd", 3)
+    others = [own for own in before["groups"] if own["name"] not in foreman.stand_ins]
+    office.call("PUT", "/manufacturing/machine-groups", {
+        "expected_revision": before["revision"], "gap_days": before["gap_days"], "groups": others + [parts, north, south]})
+    today = datetime.date.today()
+    friday = today + datetime.timedelta(days=18 - today.weekday())  # of the week after next, a whole week to plan
+    skus = ("VF-STATION", "VF-GUARD", "VF-SCREW")
+    orders = []
+    # Before the orders: a first count does not reach orders that wait already.
+    for sku, free in (("VF-GUARD", 0), ("VF-SCREW", 8 * 13)):
+        office.add(sku, free - office.stock(sku, "available"))
+    for pieces, needed in ((4, 16), (6, 24), (3, 10)):
+        station = office.order("VF-STATION", pieces, price="900", delivery=friday, count=False)
+        coverage = office.call("GET", f"/inventory/sales-orders/{station['sales_order_id']}/stock-coverage")
+        [line] = [line for line in coverage["lines"] if line["sku"] == "VF-GUARD"]
+        guard = office.build(station["sales_order_id"], line["line_id"], pieces)
+        office.call("PUT", f"/manufacturing/workload/orders/{station['sales_order_id']}/steps", {
+            "expected_revision": 0, "steps": [step(guard, parts, pieces), step(station, north, needed)]})
+        orders += [guard, station]
+    stock = {sku: office.stock(sku) for sku in skus}
+
+    foreman.show()
+    assert foreman.solve()
+    foreman.show()
+    planned = [kind for kind, _ in foreman.done]
+    shop = Shop(office, foreman, lines, {"Vormontage": "line1", "Endmontage Nord": "line2", "Endmontage Süd": "line3"})
+    broken, until = False, time.time() + 400
+    while not shop.turn():
+        assert time.time() < until, "the shop takes too long"
+        if not broken and int(office.assembly(orders[3])["completed"]["value"]) >= 2:
+            broken = True
+            log("Endmontage Nord FÄLLT AUS, das Ersatzteil kommt erst nach dem Liefertermin")
+            lines.control("/stop?line=2")
+            time.sleep(4)  # the bridge books what was counted
+            foreman.other_hours("Endmontage Nord", today, friday, 0, "Störung")
+            foreman.show()
+            assert foreman.solve()
+            foreman.show()
+        time.sleep(2)
+    foreman.show()
+
+    agree, expected = broken, dict.fromkeys(skus, 0)
+    for order in orders:
+        name, now = number(order), office.assembly(order)
+        done = int(now["completed"]["value"])
+        good = {line: lines.good(line, name) for line in sorted(shop.made_on[name])}
+        agree &= sum(good.values()) == done == int(order["quantity"]["value"])
+        log(f"{name} {order['sku']}: lines {good}, NABS {done} of {order['quantity']['value']} ({now['state']})")
+        expected[order["sku"]] += done
+        for part in order["components"]:
+            expected[part["sku"]] -= done * int(part["per_unit"]["value"])
+    for sku in skus:
+        moved = office.stock(sku) - stock[sku]
+        agree &= moved == expected[sku]
+        log(f"{sku}: expected {expected[sku]:+}, stock {moved:+}")
+    agree &= shop.made_on[number(orders[3])] == {"line2", "line3"}
+    log("planned:", planned, "after the breakdown:", [kind for kind, _ in foreman.done[len(planned):]])
+    now = foreman.groups()
+    office.call("PUT", "/manufacturing/machine-groups", {
+        "expected_revision": now["revision"], "gap_days": now["gap_days"], "groups": others})
+    log("AGREE" if agree else "DIFFERENT")
+    return agree
+
+
 CASES = {case.__name__: case for case in (
-    parallel, speed, shared, lowered, taken_back, interrupted, measured, partly_shipped, built_in, gone)}
+    parallel, speed, shared, lowered, taken_back, interrupted, measured, partly_shipped, built_in, gone,
+    bottleneck)}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in CASES:
