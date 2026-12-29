@@ -241,7 +241,8 @@ smoothed as well. The cases
    [see below](#lowering-an-assembly-order-and-several-lines-with-nabs-2026122811).* If the customer wants 5 instead of 10 and 3 are finished,
    nobody can tell NABS to stop at 5. A person can only let all 10 be made (`--anyway`), or report the
    remaining 2 by hand and leave the order open with 5 pieces.
-2. **A finished piece cannot be taken back.** A piece reported by hand by mistake stays in the assembly
+2. **A finished piece cannot be taken back.** *Since 2026.12.28.13 it can,
+   [see the next report](test-report-2026-12-29.md).* A piece reported by hand by mistake stays in the assembly
    order and in stock; only a stock correction is possible.
 3. **Reasons for a refusal are in English only.** The bridge words missing parts, cancelled and changed
    orders itself; any other reason reaches the worker in English.

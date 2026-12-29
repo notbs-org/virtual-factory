@@ -15,7 +15,7 @@ With --anyway it makes all open pieces although the customer order asks for fewe
 
 It keeps no state of its own. The job's name on the line holds how many pieces NABS had when the
 job began, so after a restart the line's count and NABS say what is left to report. Each piece is
-one command whose ID follows from the order and the piece's number: sent twice, it is booked once.
+one command whose ID follows from the order, line topic and piece number: sent twice, it is booked once.
 
 The line runs only while this program renews its release. It does so as long as NABS answers, every
 piece is booked and nobody changed the order. What it prints is for the people at the line, in German.
@@ -166,7 +166,7 @@ class Nabs:
     def report_piece(self, order, piece):
         """Report this piece of the line; the order as it stands afterwards."""
         return self.call(f"/manufacturing/assembly-orders/{order['id']}/completions", {
-            "command_id": command(order, piece),
+            "command_id": command(order, piece, self.line.booking_topic),
             "quantity": {"value": "1", "unit": "EA"},
         })
 
@@ -174,8 +174,10 @@ class Nabs:
 class Line:
     """The line's PLC over MQTT, in the layout Open Industry Project publishes."""
 
-    def __init__(self, host, port, topic):
+    def __init__(self, host, port, topic, *, booking_topic=None):
         self.topic = topic
+        # Live cells isolate MQTT traffic per session, but keep the same identity on retry.
+        self.booking_topic = topic if booking_topic is None else booking_topic
         self.ours = False  # it has the job of this run, so this program may release it
         self.renewals = 0
         self.renewed = 0.0
@@ -238,8 +240,8 @@ def pieces(order, field):
     return int(order[field]["value"])
 
 
-def command(order, piece):
-    return str(uuid.uuid5(NAMESPACE, f"{order['id']}/{piece}"))
+def command(order, piece, topic):
+    return str(uuid.uuid5(NAMESPACE, f"{order['id']}/{topic}/{piece}"))
 
 
 def parse_report(text):
@@ -254,9 +256,9 @@ def job_of(number, text):
     return int(found[2]) if found and found[1] == number else None
 
 
-def booked_since(order, before):
+def booked_since(order, before, topic):
     """(pieces of the line, pieces somebody else reported) in NABS since it had `before`."""
-    ours = {command(order, piece) for piece in range(1, pieces(order, "completed") + 1)}
+    ours = {command(order, piece, topic) for piece in range(1, pieces(order, "completed") + 1)}
     line = others = seen = 0
     for completion in order["completions"]:
         count = pieces(completion, "quantity")
@@ -287,10 +289,37 @@ class Run:
         self.broker = self.status = self.told = None
         self.quiet_since = time.monotonic()  # when the broker or the line last changed
 
+    def check_progress(self):
+        # A reversal reduces 'completed' but leaves the original command in the ledger.
+        if self.order.get("take_backs"):
+            self.line.pause()
+            raise Stop(f"Für {self.number} wurden Fertigmeldungen zurückgenommen. "
+                       "Bitte nachzählen und den Auftrag im Büro abgleichen. Keine automatische Fortsetzung.")
+        if self.order["state"] == "completed" and self.line.ours:
+            # A piece already at the eye can still be counted while the line stops.
+            self.settle()
+            say(f"{self.number} ist in NABS fertig. Vor dem nächsten Auftrag die Linie leeren "
+                "(im Simulator Stop, dann Play).")
+        if self.before is None:
+            return
+        done, others = self.booked()
+        if self.order["state"] == "completed" and self.good > done:
+            raise Stop(f"Der Auftrag {self.number} ist in NABS schon voll. "
+                       "Weitere Stücke konnten nicht gebucht werden. Bitte nachzählen und im Büro klären.")
+        if others:
+            self.line.pause()
+            raise Stop(f"In NABS wurde{'n' if others > 1 else ''} {others} Stück von Hand oder von einer anderen Linie "
+                       "gemeldet, während der Auftrag auf der Linie war. "
+                       "Bitte die fertigen Stücke nachzählen. Hat NABS zu wenig, die fehlenden dort melden. "
+                       f"Danach {CLEAR}")
+        return done
+
     def look(self, first=False):
         """Read the orders again; stop when a person changed them."""
         self.order = self.nabs.order(self.order)
-        self.by_hand()
+        self.check_progress()
+        if self.order["state"] == "completed":
+            return
         sales, wanted, siblings = self.nabs.customer_order(self.order)
         self.checked = time.monotonic()
         name = f"Kundenauftrag {sales.get('order_number') or self.order['sales_order_number']}"
@@ -325,27 +354,22 @@ class Run:
                 raise Stop(f"Für die übrigen {pieces(self.order, 'open')} Stück fehlen Teile: {parts}. Bitte die "
                            "Teile in NABS als Wareneingang buchen und dann neu starten.")
 
-    def by_hand(self):
-        if self.before is None:
-            return
-        _, others = booked_since(self.order, self.before)
-        if others:
-            raise Stop(f"In NABS wurde{'n' if others > 1 else ''} {others} Stück von Hand gemeldet, während der Auftrag auf der Linie war. "
-                       "Bitte die fertigen Stücke nachzählen. Hat NABS zu wenig, die fehlenden dort melden. "
-                       f"Danach {CLEAR}")
+    def booked(self):
+        return booked_since(self.order, self.before, self.line.booking_topic)
 
     def book(self):
         """Report pieces until NABS has all the line made."""
-        while (done := booked_since(self.order, self.before)[0]) < self.good:
-            self.by_hand()
+        done = self.check_progress()
+        while done < self.good:
             try:
                 self.order = self.nabs.report_piece(self.order, self.before + done + 1)
             except Refused as refusal:
+                self.line.pause()  # do not run on while re-reading the remaining quantity
                 self.look()  # cancelled, changed or without parts says more than the refusal
                 raise Stop(f"NABS hat das Stück nicht angenommen: {refusal}. Bitte im Büro klären und dann neu "
                            "starten.") from refusal
+            done = self.check_progress()
             say(f"{self.number}: {self.order['completed']['value']} von {self.order['quantity']['value']} Stück")
-        self.by_hand()
 
     def hear(self):
         """The next message of the line, at most a second's wait; the line's report if it is one."""
@@ -372,22 +396,37 @@ class Run:
                 say("Die Linie ist verbunden.")
         return parse_report(text) if kind == "Report" else None
 
+    def observe(self, report):
+        name, good, state = report
+        before = job_of(self.number, name)
+        self.line.ours = before is not None and state in ("running", "held")
+        if before is not None:
+            self.before, self.good, self.stands = before, good, state == "held"
+        return before
+
     def make(self):
         self.look(first=True)
         report = offered = None
+        if self.order["state"] == "completed":
+            # The bridge may have lost the final reply before it could pause a shortened job.
+            until = time.monotonic() + 2
+            while report is None and time.monotonic() < until:
+                report = self.hear()
+            if report is not None and self.observe(report) is not None:
+                self.check_progress()
         following = False  # the line has taken the job of this run
         while self.order["state"] == "open":
             report = self.hear() or report
+            if report is not None:
+                name, _, state = report
+                before = self.observe(report)
             if time.monotonic() - self.checked >= CHECK_SECONDS:
                 self.look()
+                if self.order["state"] == "completed":
+                    break
             if report is None:
                 continue
-            name, good, state = report
-            before = job_of(self.number, name)
-            self.line.ours = before is not None and state in ("running", "held")
             if before is not None:
-                self.before, self.good, self.stands = before, good, state == "held"
-                self.by_hand()
                 self.book()
                 if self.line.ours:
                     following, offered = True, None
@@ -419,21 +458,28 @@ class Run:
             raise Stop(f"{self.number} ist storniert.")
         say(f"{self.number}: fertig")
 
+    def settle(self):
+        good = self.line.settle(self.good if self.stands else None)
+        self.line.ours = False  # no more releases or second wait for this job
+        if good is None:
+            say("Die Linie antwortet nicht. Sie pausiert nach wenigen Sekunden von selbst.")
+        else:
+            say("Die Linie pausiert.")
+            self.good = max(self.good, good)
+
     def standing(self):
         """Where line and NABS stand once the line has paused."""
         if self.before is None:
             return ""
-        good = self.line.settle(self.good if self.stands else None) if self.line.ours else self.good
-        if good is None:
-            say("Die Linie antwortet nicht. Sie pausiert nach wenigen Sekunden von selbst.")
-        elif self.line.ours:
-            say("Die Linie pausiert.")
-        self.good = max(self.good, good or 0)
-        line, others = booked_since(self.order, self.before)
+        if self.line.ours:
+            self.settle()
         nabs = self.order["completed"]["value"]
         text = f"Stand: NABS hat {nabs} Stück, die Linie {self.before + self.good}."
+        if self.order.get("take_backs"):
+            return text
+        line, others = self.booked()
         if others:
-            text += f" Davon in NABS von Hand gemeldet: {others}."
+            text += f" Davon in NABS von Hand oder von einer anderen Linie gemeldet: {others}."
         if self.good > line:
             text += f" Von der Linie noch nicht in NABS gebucht: {self.good - line}."
         return text

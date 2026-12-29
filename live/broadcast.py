@@ -147,7 +147,7 @@ class Production(Connected):
                 and order["line_id"] == self.lot["line"] and order["sku"] == "BG-4004"
                 and order["quantity"] == each(6) and order["state"] in ("open", "completed"))
         done = bridge.pieces(order, "completed")
-        require(bridge.booked_since(order, 0) == (done, 0))
+        require(not order.get("take_backs") and bridge.booked_since(order, 0, self.line.booking_topic) == (done, 0))
 
     def find(self, number):
         order = self.order({"id": self.lot["assembly"]})
@@ -201,7 +201,7 @@ class Channel:
                 self.failed(exc)
         fcntl.flock(self.busy, fcntl.LOCK_UN)
         self.serial += 1
-        source = Example(f"AO-{90000000+self.serial:08d}")
+        source = Example(f"AO-{90000000+self.serial:08d}", line.booking_topic)
         self.update(connected=False, company=None, link=None, phase="starting", seconds=0,
                     counted=0, plc="idle", order=summary(source, source.order(None)))
         return source.number, source

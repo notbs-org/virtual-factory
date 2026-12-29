@@ -19,8 +19,9 @@ def each(value):
 
 class Example:
     """In-memory fixture. No HTTP, identity provider, database or credentials."""
-    def __init__(self, number):
+    def __init__(self, number, topic="oip"):
         self.number = number
+        self.topic = topic
         self.commands = {}
         self.ident = str(uuid.uuid4())
 
@@ -43,7 +44,7 @@ class Example:
         return bridge.pieces(order, "open"), []
 
     def report_piece(self, order, piece):
-        key = bridge.command(order, piece)
+        key = bridge.command(order, piece, self.topic)
         self.commands.setdefault(key, dict(command_id=key, quantity=each(1)))
         return self.order(None)
 
@@ -111,7 +112,7 @@ def produce(number, connected, update, next_example=None):
         nonlocal number
         if not number:
             number = next_example()
-        source = Connected(os.environ, line) if connected else Example(number)
+        source = Connected(os.environ, line) if connected else Example(number, line.booking_topic)
         current, number = number, None
         return current, source
 
@@ -145,7 +146,7 @@ def run_cell(select, update, batches=60):
             raise bridge.Stop("OIP oder MQTT ist nicht bereit.")
         # Reuse the warm cell across lots. Periodically discard the Core replay history.
         for _ in range(batches):
-            line = bridge.Line(host, 1883, topic)
+            line = bridge.Line(host, 1883, topic, booking_topic=os.getenv("MQTT_TOPIC", "oip"))
             try:
                 chosen, source = select(line)
                 cell.number = number = chosen

@@ -31,7 +31,7 @@ class Demo(unittest.TestCase):
         self.assertTrue(all(p["reserved"] == "0" for p in result["components"]))
 
     def test_operator_changes_the_planned_quantity(self):
-        run = DisplayRun(self.example, None, self.example.number, None, lambda **fields: None)
+        run = DisplayRun(self.example, Mock(ours=False), self.example.number, None, lambda **fields: None)
         run.look(first=True)
         changed = dict(run.order, quantity=each(4), open=each(4))
         with patch.object(self.example, "order", return_value=changed):
@@ -110,6 +110,7 @@ class Demo(unittest.TestCase):
         source = Production.__new__(Production)
         source.env = {"NABS_COMPANY": "Demo"}
         example = self.example
+        source.line = Mock(booking_topic=example.topic)
         order = example.order(None)
         source.call = Mock(return_value={"legal_name": "Demo"})
         source.stock, source.parts = example.stock, example.parts

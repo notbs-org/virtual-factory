@@ -5,11 +5,16 @@
 
 import json
 import os
+import re
 import sys
 import time
 import uuid
+from pathlib import Path
 
 from factory import Books, Bridge, Lines, Office, ea, log
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from bridge import booked_since
 
 ARTICLE = "BG-4004"  # of the demo company; without serial numbers
 
@@ -72,13 +77,32 @@ def speed():
 
 def shared():
     """Two people start the same order on two lines."""
-    _, lines, orders, books = start([6])
+    office, lines, orders, books = start([6])
     lines.control("/restart?line=2")
-    bridges = [Bridge(line, number(orders[0])) for line in ("line1", "line2")]
+    name = number(orders[0])
+    bridges = [Bridge(line, name) for line in ("line1", "line2")]
+    missing = {}
     for bridge in bridges:
-        log(bridge.line, "bridge ended with", bridge.wait())
+        code = bridge.wait()
+        log(bridge.line, "bridge ended with", code)
+        said = "\n".join(bridge.said)
+        assert code == 0 or (code == 1 and "von einer anderen Linie" in said), said
+        match = re.search(r"Von der Linie noch nicht in NABS gebucht: (\d+)\.", said)
+        missing[bridge.line] = int(match[1]) if match else 0
     time.sleep(6)
-    return books.compare({number(orders[0]): ["line1", "line2"]})
+    # Check each line separately: a surplus on one cannot cover a loss on the other.
+    order = office.assembly(orders[0])
+    assert int(order["completed"]["value"]) > 0
+    for bridge in bridges:
+        line = bridge.line
+        booked, other = booked_since(order, 0, line)
+        made = lines.good(line, name)
+        log(f"{line}: counted {made}, booked {booked}, reported unbooked {missing[line]}")
+        assert made == booked + missing[line], f"{line}: unexplained difference"
+        assert lines.last(line)[3] in ("held", "done")
+        if other:
+            assert any("von einer anderen Linie" in text for text in bridge.said)
+    return books.compare({name: list(missing)}, missing)
 
 
 def lowered():
@@ -89,12 +113,16 @@ def lowered():
     office.call("PUT", f"/manufacturing/assembly-orders/{orders[0]['id']}/quantity", {"quantity": ea(5)})
     log("office lowers the assembly order to 5")
     assert bridge.wait() == 0
-    time.sleep(8)
+    assert any("Linie leeren" in text for text in bridge.said)
+    assert lines.last("line1")[2:] == (5, "held")
     agree = books.compare(own(orders))
     log("line1:", lines.last("line1")[1:])
+    lines.control("/restart?line=1")
     following = office.order(ARTICLE, 2)
-    log("next order on the same line, not cleared:", number(following))
-    return agree and Bridge("line1", number(following)).wait() == 0
+    log("next order after clearing the line:", number(following))
+    next_books = Books(office, lines, [following])
+    assert Bridge("line1", number(following)).wait() == 0
+    return next_books.compare(own([following])) and agree
 
 
 class TakeBack:
@@ -188,27 +216,33 @@ def taken_back():
     return test.agree
 
 
-def rebuilt():
-    """A piece the line made is taken back while it runs. The line has to make it again."""
+def interrupted():
+    """A piece the line made is taken back while it runs. The bridge has to stop the line and say why."""
     office, lines, orders, books = start([5])
+    name = number(orders[0])
     test = TakeBack(office, orders[0])
-    bridge = Bridge("line1", number(orders[0]))
+    bridge = Bridge("line1", name)
     bridge.until("3 von")
-    log("taken back:", test.take(office.assembly(orders[0])["completions"][-1]["command_id"]))
-    code = bridge.wait()
-    for _ in range(2):  # as its messages ask for: clear the line and start again
-        if code == 0:
-            break
-        lines.control("/restart?line=1")
-        bridge = Bridge("line1", number(orders[0]))
-        code = bridge.wait()
+    test.expect("taken back", test.take(office.assembly(orders[0])["completions"][-1]["command_id"]), (201, None))
+    test.expect("bridge", bridge.wait(), 1)
+    test.expect("says why", any("zurückgenommen" in text for text in bridge.said), True)
     time.sleep(6)
-    made, booked = lines.good("line1", number(orders[0])), test.state()["completed"]
-    log(f"line {made}, NABS {booked} of 5, one piece taken back")
-    return code == 0 and booked == 5 and made == 6
+    test.expect("line", lines.last("line1")[2:], (3, "held"))
+    test.expect("NABS", test.state()["completed"], 2)
+
+    lines.control("/restart?line=1")
+    bridge = Bridge("line1", name)
+    test.expect("started again", bridge.wait(), 1)
+    test.expect("says why", any("zurückgenommen" in text for text in bridge.said), True)
+    test.expect("nothing booked", test.state()["completed"], 2)
+    for _ in range(3):
+        test.report()
+    test.expect("finished by hand", test.state()["state"], "completed")
+    test.expect("next order", Bridge("line1", number(office.order(ARTICLE, 1))).wait(), 0)
+    return test.agree
 
 
-CASES = {case.__name__: case for case in (parallel, speed, shared, lowered, taken_back, rebuilt)}
+CASES = {case.__name__: case for case in (parallel, speed, shared, lowered, taken_back, interrupted)}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in CASES:

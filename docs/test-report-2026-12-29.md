@@ -1,0 +1,52 @@
+# Test report, 29 December 2026: taking a finished piece back
+
+NABS 2026.12.28.14, demo company, synthetic data only. The cases are in [`tests`](../tests/README.md).
+Nothing in NABS was changed.
+
+## In NABS: `taken_back`
+
+Order of 3 pieces of BG-4004. "All" means the order, the finished article, its three parts, their
+reservation and what counts as consumed.
+
+| Step | Answer | Result |
+|---|---|---|
+| One piece finished, then one too many reported | 201 | 2 finished |
+| Taken back | 201 | all as before the wrong report, parts reserved again |
+| The same `command_id` again | 200 | nothing moved |
+| The same `command_id` with another reason | 409 `command_reused` | nothing moved |
+| The same piece with a new `command_id` | 409 | nothing moved |
+| Unknown completion | 409 `unknown_completion` | nothing moved |
+| Empty reason | 422 | nothing moved |
+| With the access of the line, which only reports | 403 | nothing moved |
+| The old report sent again | 200 | nothing booked, the piece stays open |
+| Finished for real, 3 of 3 | 201 | completed |
+| A piece of the completed order taken back | 201 | open again, then finished again |
+| All 3 shipped, then one taken back | 409 `already_shipped` | nothing moved |
+
+Checked by hand as well:
+
+- **Serial numbers** (BG-4005, 2 pieces in one report): without a number 422 `serial_numbers_needed`; with it
+  only this piece is taken back, its unit stays and is unfinished; the same number can be finished again.
+- **Cancelled customer order:** 409 `order_cancelled`, nothing moved.
+
+## On the line: `interrupted`, `shared`, `lowered`
+
+With the bridge of 29 December (`67fdb56`):
+
+| Case | Line | NABS | |
+|---|---|---|---|
+| A piece of the line taken back while it runs | 3, held | 2 | The bridge stops the line and says why, also after a new start. The rest was reported by hand; the next order ran. |
+| The same order on two lines | 6 + 1 | 6 | Line 2 stops after its first piece and names it as not booked. Before: 2 + 6 made, 6 counted, no message. |
+| Lowered from 10 to 5, line cleared, next order of 2 | 5, 2 | 5, 2 | The bridge stops the line and asks to clear it. |
+
+Stock and movements match NABS in `shared` and `lowered`.
+
+## What we found
+
+1. **After a take-back the line cannot finish the order.** The bridge stops on purpose; the remaining pieces
+   have to be reported by hand. The bridge before `67fdb56` stopped as well, but blamed a piece reported by hand.
+2. **A wrong serial number gets the reason `serial_numbers_needed`,** as if none had been given. So does one
+   that was taken back already.
+
+Not tested: parts in metres and kilograms, `already_installed`, `not_in_stock`, and taking back while only
+some of the pieces are shipped.

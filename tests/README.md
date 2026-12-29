@@ -11,15 +11,17 @@ finish orders.
 | --- | --- |
 | `parallel` | Three lines at different speeds, an order each, all from the same stock. One has no parts, the bridge of another is killed and started again; the third must not notice. |
 | `speed` | The same order at 8, 4, 2, 1 and 0.5 times the speed. |
-| `shared` | Two people start the same order on two lines. |
-| `lowered` | The office lowers the order from 10 to 5 pieces while the line runs, then the next order comes. |
+| `shared` | Two people start the same order. Compare each line with its own bookings and any explicitly reported unbooked pieces. Check stock against all accepted bookings. |
+| `lowered` | The office lowers the order from 10 to 5 pieces while the line runs. Check that the line is held at 5, clear it with Stop and Play, then check the next 2 pieces. |
+| `taken_back` | A piece too many is reported by hand, taken back and finished again; then take-backs that must be refused, such as of a shipped piece. Needs no line. |
+| `interrupted` | A piece the line made is taken back while it runs. The bridge has to stop the line and say why. |
 
 ## Run
 
 1. Start the broker and set the variables for `bridge.py` as in the [README](../README.md).
 2. Create a second API access for the office and set `OFFICE_CLIENT_ID` and `OFFICE_CLIENT_SECRET`. Its role needs
-   `inventory.reservation.read`, `inventory.stock-correction.write`, `inventory.warehouse-stock.read`,
-   `inventory.warehouse-stock.journal.read`, `manufacturing.assembly-order.create`,
+   `inventory.reservation.read`, `inventory.shipment.write`, `inventory.stock-correction.write`, `inventory.warehouse-stock.read`,
+   `inventory.warehouse-stock.journal.read`, `manufacturing.assembly-order.complete`, `manufacturing.assembly-order.create`,
    `manufacturing.assembly-order.read`, `manufacturing.plan.read`, `master-data.article.read`,
    `master-data.company-profile.read`, `master-data.partner.read`, `sales.order.confirm`,
    `sales.order.draft.create`, `sales.order.read`, `sales.quotation.convert`, `sales.quotation.draft.write`,
