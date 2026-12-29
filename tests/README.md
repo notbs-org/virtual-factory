@@ -11,8 +11,8 @@ finish orders.
 | --- | --- |
 | `parallel` | Three lines at different speeds, an order each, all from the same stock. One has no parts, the bridge of another is killed and started again; the third must not notice. |
 | `speed` | The same order at 8, 4, 2, 1 and 0.5 times the speed. |
-| `shared` | Two people start the same order on two lines. |
-| `lowered` | The office lowers the order from 10 to 5 pieces while the line runs, then the next order comes. |
+| `shared` | Two people start the same order. Compare each line with its own bookings and any explicitly reported unbooked pieces. Check stock against all accepted bookings. |
+| `lowered` | The office lowers the order from 10 to 5 pieces while the line runs. Check that the line is held at 5, clear it with Stop and Play, then check the next 2 pieces. |
 
 ## Run
 

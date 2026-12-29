@@ -215,16 +215,19 @@ class Books:
         self.before = {sku: office.stock(sku) for sku in [self.sku, *self.parts]}
         self.since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    def compare(self, where):
-        """`where` names the lines that worked on each order. True if everything agrees."""
+    def compare(self, where, unbooked=None):
+        """Check line counts less explicitly reported exceptions, and the full stock ledger."""
         agree, total = True, 0
         for order in self.orders:
             number = order["assembly_order_number"]
             now, good = self.office.assembly(order), [self.lines.good(line, number) for line in where[number]]
             done = int(now["completed"]["value"])
             total += done
-            agree &= sum(good) == done
+            missing = sum((unbooked or {}).get(line, 0) for line in where[number])
+            agree &= sum(good) == done + missing
             log(f"{number}: lines {' + '.join(map(str, good))}, NABS {done} of {now['quantity']['value']} ({now['state']})")
+            if missing:
+                log(f"{number}: {missing} explicitly reported as unbooked")
         rows = self.office.movements(self.sku, self.since)
         for sku in self.before:
             expected = total if sku == self.sku else -total * self.parts[sku]

@@ -23,6 +23,8 @@ from decimal import Decimal
 
 import paho.mqtt.client as mqtt
 
+import bridge
+
 HERE = pathlib.Path(__file__).parent
 ORDER = "0b6f3c4e-8f57-4a43-9d6c-53c4d3a1c001"
 SALES = "0b6f3c4e-8f57-4a43-9d6c-53c4d3a1c002"
@@ -42,6 +44,9 @@ class Nabs(http.server.ThreadingHTTPServer):
     def __init__(self, quantity=10):
         super().__init__(("127.0.0.1", 0), Handler)
         self.quantity, self.commands, self.lose = quantity, {}, 0
+        self.attempts = []
+        self.fill_before_next = False
+        self.take_backs = []
         self.supply = quantity  # the pieces there are parts for, two springs each
         self.cable = Decimal(100)  # metres, 2.345 for each piece
         self.away = False
@@ -50,9 +55,9 @@ class Nabs(http.server.ThreadingHTTPServer):
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def view(self):
-        done = sum(self.commands.values())
+        done = sum(self.commands.values()) - len(self.take_backs)
         cancelled = self.status == "cancelled"
-        return {"id": ORDER, "assembly_order_number": NUMBER,
+        return {"id": ORDER, "assembly_order_number": NUMBER, "take_backs": self.take_backs,
                 "state": "cancelled" if cancelled else "open" if done < self.quantity else "completed",
                 "sales_order_id": SALES, "sales_order_number": "SO-00000003", "line_id": "line",
                 "components": [{"sku": "SPR-1", "name": "Feder"}, {"sku": "CBL-1", "name": "Kabel"}],
@@ -122,6 +127,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return None
             asked = json.loads(body)
             command, quantity = asked["command_id"], int(asked["quantity"]["value"])
+            nabs.attempts.append(command)
+            if nabs.fill_before_next:
+                nabs.fill_before_next = False
+                nabs.commands["by-hand"] = nabs.quantity - sum(nabs.commands.values())
             known = nabs.commands.get(command)
             if known not in (None, quantity):
                 return self.answer(409, {"detail": "already recorded with other facts"})
@@ -243,7 +252,7 @@ class Exactly(unittest.TestCase):
             env=os.environ | {"NABS_URL": url, "NABS_TOKEN_URL": url + "/token",
                               "NABS_CLIENT_ID": "test", "NABS_CLIENT_SECRET": "test",
                               "NABS_TENANT": "t", "NABS_ORGANIZATION": "o",
-                              "MQTT_PORT": str(self.port)})
+                              "MQTT_PORT": str(self.port), "MQTT_TOPIC": "oip"})
         self.addCleanup(process.stdout.close)
         self.addCleanup(lambda: self.end(process))
         return process
@@ -278,7 +287,69 @@ class Exactly(unittest.TestCase):
         return output
 
     def test_undisturbed(self):
+        self.assertNotIn("Linie leeren", self.finished(self.bridge()))
+
+    def test_returned_piece_does_not_reuse_the_original_booking(self):
+        order = self.nabs.view()
+        first = bridge.command(order, 1, "oip")
+        self.nabs.commands[first] = 1
+        self.nabs.take_backs.append({"completion_id": first, "quantity": {"value": "1", "unit": "EA"}})
+        self.assertIn("zurückgenommen", self.stopped(self.bridge()))
+        self.assertEqual(self.nabs.attempts, [])
+        self.assertEqual(self.line.made, 0)
+
+    def test_command_is_specific_to_a_line_and_survives_restarting_the_bridge(self):
+        order = self.nabs.view()
+        first = bridge.command(order, 1, "oip")
+        self.assertNotEqual(first, bridge.command(order, 1, "second"))
+        self.nabs.lose = 1
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) == 1)
+        self.end(process)
         self.finished(self.bridge())
+        self.assertEqual(self.nabs.attempts[0], first)
+        self.assertEqual(list(self.nabs.commands), [bridge.command(order, i, "oip") for i in range(1, 11)])
+
+    def test_another_line_reporting_the_same_piece_stops_ours(self):
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 2)
+        with self.nabs.lock:
+            other = bridge.command(self.nabs.view(), 1, "second")
+            self.assertNotIn(other, self.nabs.commands)
+            self.nabs.commands[other] = 1
+        self.assertIn("von Hand oder von einer anderen Linie", self.stopped(process))
+        self.assertEqual(self.line.release, 0)
+        self.assertEqual(sum(self.nabs.commands.values()), self.line.made + 1)
+
+    def test_full_order_refuses_a_piece_and_reports_the_unbooked_count(self):
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 2)
+        with self.nabs.lock:
+            booked = len(self.nabs.commands)
+            self.nabs.fill_before_next = True
+        output = self.stopped(process)
+        self.assertIn("schon voll", output)
+        self.assertIn("von Hand oder von einer anderen Linie", output)
+        self.assertEqual(self.line.release, 0)
+        self.assertEqual(self.line.made - booked, 1)
+        self.assertIn("Von der Linie noch nicht in NABS gebucht: 1.", output)
+        self.assertEqual(len(self.nabs.attempts), booked + 1)
+
+    def test_lowering_the_order_stops_the_unfinished_job_immediately(self):
+        process = self.bridge()
+        self.until(lambda: len(self.nabs.commands) >= 3)
+        with self.nabs.lock:
+            self.nabs.quantity = 5
+        self.until(lambda: len(self.nabs.commands) == 5)
+        self.until(lambda: self.line.release == 0, seconds=0.5)
+        output, _ = process.communicate(timeout=5)
+        self.assertEqual(process.returncode, 0, output)
+        self.assertIn("Linie leeren", output)
+        self.assertEqual((self.line.made, self.line.target, self.line.running), (5, 10, True))
+        self.assertTrue(self.line.held)
+        again, _ = self.bridge().communicate(timeout=5)
+        self.assertIn("Linie leeren", again)
+        self.assertEqual(len(self.nabs.attempts), 5)
 
     def test_bridge_is_killed(self):
         for booked in (2, 5):

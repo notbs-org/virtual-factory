@@ -42,6 +42,10 @@ the demo and licenses](docs/live.md).
 You need Docker, Python 3.10 or newer, and a NABS installation with **synthetic data** and an open
 assembly order whose components are reserved. Use a test company: finished pieces are booked for real.
 
+**Before upgrading from order-only command IDs**, finish all running jobs with the old bridge.
+Switching IDs mid-job can book pieces twice. Give each line its own `MQTT_TOPIC` (default `oip`)
+and keep that name across restarts. Set the same topic in the simulator.
+
 1. In NABS, create a role with `manufacturing.assembly-order.read`,
    `manufacturing.assembly-order.complete`, `inventory.reservation.read`,
    `master-data.article.read` and `sales.order.read`, and an API access with it ([how](https://github.com/notbs-org/core/blob/main/docs/api-access.md)).
@@ -74,13 +78,18 @@ itself after 5 seconds and keeps its job and count. The bridge prints, in German
 what to do.
 
 - **NABS or the broker is away:** the line pauses. Both go on by themselves when it is back.
-- **The bridge ends or crashes:** the line pauses. Start the bridge again with the same order. A piece
-  is one command with a fixed ID, so it is booked once.
+- **The bridge ends or crashes:** the line pauses. Start the bridge again with the same order and
+  topic. The order ID, topic and piece number determine the command ID, so retries book a piece once.
 - **A component is missing:** the line makes only the pieces there are reserved parts for. Then the bridge
   names what is missing and ends. Receive the goods and start again; if they came in time, it goes on by itself.
-- **Somebody reported pieces by hand:** the bridge ends, and again at each start, until a person has
-  counted. If NABS has too few, report the missing ones there. Then clear the line with Stop and Play and
-  start again: the line makes what NABS still has open.
+- **Somebody reported pieces by hand or on another line:** the bridge pauses the line. Compare
+  the counts on all lines with NABS. If the order is full, the bridge reports how many pieces it
+  could not book. Resolve discrepancies in the office, clear the lines with Stop and Play and
+  restart on one line if pieces remain open.
+- **The office reduced the assembly quantity:** when NABS is finished but the line still has its
+  original job, the bridge withdraws the release. Clear the line with Stop and Play before the next order.
+- **A completion was taken back:** the original booking remains on file. The bridge stops for
+  manual reconciliation and leaves further bookings on this order to the office.
 - **The customer order was cancelled or its quantity changed:** the bridge notices within seconds, gives
   both numbers and ends. If fewer pieces are wanted than planned, only `bridge.py AO-… --anyway` goes on.
 - **The line was cleared (Stop and Play) during an order:** its count is gone, and the bridge ends.

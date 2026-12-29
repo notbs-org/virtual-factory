@@ -49,6 +49,11 @@ After completion, use Ctrl+C to exit and `docker compose -f compose.live.yaml do
 to stop the broker. The simulation state is ephemeral. After an interruption check
 the counter against NABS and reconcile any discrepancy before starting again.
 
+Set a distinct, stable `MQTT_TOPIC` for each connected line (default `oip`). The cell uses
+a random MQTT path for each simulation session. Only the stable name enters the booking ID,
+so a restarted producer can check the same piece against its journal. Finish all existing
+orders with the old bridge before upgrading to line-specific IDs or changing that name.
+
 Keep connected orders local and use an SSH tunnel for remote viewing. The broker trusts
 its isolated network. Do not publish it, attach untrusted containers or expose the Python
 HTTP server directly to the Internet. Use separate Compose projects, credentials and
