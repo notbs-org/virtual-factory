@@ -1,0 +1,137 @@
+# Test report, 29 December 2026: a job shop with 29 machines
+
+NABS 2026.12.29.8, throwaway installation, synthetic data only. Nothing in NABS was changed. The scenario is
+[`tests/workshop.py`](../tests/workshop.py). **What NABS should do about it is in [For the Core](#for-the-core).**
+
+## In short
+
+- NABS takes the whole shop: 330 orders with 1,317 work steps and 1,568 time reports went in without an error, and
+  the workload answers in 0.05 s.
+- **In a full shop its dates are not reliable.** 43 orders will be late; NABS names 27 of them, and 22 others that will not be.
+- Most false alarms have one cause: **NABS does not know that a step has begun.** With that fact, 22 become 6.
+- Setup and run times can be reported only as a person's working time with a note. Nobody can compare them with the plan.
+
+## The shop
+
+29 machines and 7 benches in 16 groups. Hours are what one machine can be used for per day.
+
+| Group | Machines | h/day | | Group | Machines | h/day |
+|---|---|---|---|---|---|---|
+| Sawing | 2 | 8 | | Surface grinding | 1 | 8 |
+| CNC turning | 5 | 15 | | Wire EDM | 2 | 22 |
+| Turning, bar feeder | 2 | 20 | | Sink EDM | 1 | 8 |
+| Turn-mill | 2 | 15 | | Laser cutting | 1 | 15 |
+| Milling, 3 axes | 5 | 15 | | Bending | 1 | 8 |
+| Milling, 5 axes | 4 | 20 | | Welding (bench) | 2 | 8 |
+| Boring mill | 1 | 8 | | Deburring (bench) | 3 | 8 |
+| Cylindrical grinding | 2 | 8 | | Measuring (bench) | 2 | 8 |
+
+13 parts, from a threaded bush (500 to 5,000 pieces, 1.2 min each) to a machine frame (1 to 4 pieces, 8 h of welding
+each). Hardening, anodising and powder coating are done outside and take 5 to 7 working days. The shop has worked for
+three weeks; one of the five milling machines is broken for a week.
+
+An operation takes its **setup time once, plus the time per piece times the quantity**. The simulated times
+scatter around the plan. A free machine takes the order that is due first.
+
+### Where the times come from
+
+| | Used here | Found |
+|---|---|---|
+| Setup | 5 to 150 min | [Modern Machine Shop](https://mmsonline.com/articles/see-how-you-stack-up): median of 68 to 90 min in its 2014 survey. [American Machinist](https://www.americanmachinist.com/beyond-cutting-zone/how-fast-fast-enough) (2007): the best cut it from 2.8 to 1.3 h |
+| Order time | setup + quantity × time per piece | REFA; [example](https://www.symestic.com/de-de/tools/arbeitsplan-online) with 45 min setup and 6.5 min per flange, used for `WS-FLANGE` |
+| Setup share | 10 % in total, up to 26 % per group | [20 to 40 %](https://the-streamline-group.pages.dev/services/setup-time-reduction-machining/) according to one consultant. Ours is lower because of the large batches |
+| Outside work | 5 to 7 working days | [Protolabs](https://www.protolabs.com/de-de/services/zusatzdienstleistungen/eloxieren/): about 6 days for anodising, one supplier |
+
+**The rest is our assumption:** times per piece, batch sizes, orders per week, and the setup of grinding, EDM and
+the boring mill, for which we found no figures. Real routings from a shop would be better. Much of what we found is
+old, from the USA or from vendors.
+
+## What happened
+
+| | Normal | Full (`run 1.75`) |
+|---|---|---|
+| Orders, operations | 186, 741 | 330, 1,317 |
+| Finished and reported | 106 | 130 |
+| Setup and run, reported | 357 h and 3,349 h | 489 h and 4,393 h |
+| Open orders that will be late in the shop | 1 | **43** |
+| … of these, NABS says late | 0 | **27** |
+| In time in the shop, NABS says late | **9** | **22** |
+| Weeks over 100 % | none | 10 in 9 groups |
+
+![Workload of the full shop](images/workshop-workload.png)
+
+(Taken after the open hours of begun steps had been corrected, see below.)
+
+All 16 orders that NABS missed go through a group over 100 %. So do 149 orders that will be in time: the warning on
+the group is right, but does not say whom it hits.
+
+"Late in the shop" is what the simulation says, not a real shop. It works on public holidays, as NABS does.
+
+### Why NABS is wrong
+
+**Begun steps start again every day.** A die went to hardening on 21 December for 7 working days. On 29 December NABS plans
+the 7 days from today, and the order is "late". A past `start` is accepted but changes nothing. We then
+wrote the days and hours that were really left into the 69 begun steps: false alarms fell from **22 to 6**, and the
+27 hits stayed.
+
+**Each order is planned as if it were alone.** The late ones waited 9 days at the saws, 4 at the press brake.
+The roadmap wants to plan only the bottleneck in sequence. We calculated outside NABS, with planned times and five
+different sets of orders, how many of the 229 late orders each way would find:
+
+| Planned one after the other | Found | False alarms |
+|---|---|---|
+| nothing | 25 (11 %) | 0 |
+| the group with the most open hours | 78 (34 %) | 0 |
+| the five with the most open hours | 136 (59 %) | 2 |
+| the three where orders really waited longest (known only afterwards) | 139 (61 %) | 1 |
+| **all groups** | **199 (87 %)** | 4 |
+
+The bottleneck moves: sawing was the worst queue in all five sets, but never among the five fullest groups. This
+calculation knows that the shop takes the earliest delivery first; a real shop is less orderly, so 87 % is a best case.
+
+### Single questions
+
+| Question | Result |
+|---|---|
+| Two people report steps of an order at once | both 200, both kept |
+| The same time report twice | booked once |
+| 97 of 100 pieces are good | "Rest nicht mehr bauen" closes the assembly order. **Its steps stay open and keep counting** |
+| All 100 pieces finished, no step reported | **the order still has all its hours** |
+| The customer changes 100 pieces to 200, or to 40 | **the hours stay as they were**, without a hint |
+| The second step is done before the first | accepted without a hint |
+| Hours `2.50`, price `48.00` | **refused**: 422 "Invalid request body", and 400 without any reason. `2.5` and `48` work |
+| More than 24 hours a day for one access | 422 with a clear text. So each machine needs its own API access |
+| Who may report a step as done | only who may also rewrite the steps of all orders (`manufacturing.workload.write`) |
+| 1 January | **82 orders have work planned on it.** Holidays must be entered by hand, for each of the 16 groups |
+
+## For the Core
+
+Most important first. The first three solve most of it.
+
+1. **"Begun" for a work step.** Next to "done", with the day; for outside work it is "sent away". NABS then counts the
+   days from there, and for a machine only the hours that are left.
+   *Done when* the die above is no longer late, and the case `run 1.75` has fewer than 10 false alarms.
+2. **Pieces per step, and hours that follow.** A step has setup hours and hours per piece instead of one sum. A change of
+   quantity changes the hours. A report "60 of 100 good, 2 scrap" leaves the hours for the rest. Finishing or closing the assembly
+   order closes its steps (this needs [the link from step to assembly order](test-report-2026-12-29-bottleneck.md#2-a-work-step-does-not-know-its-assembly-order)).
+   *Done when* 100 → 200 pieces doubles the run time but not the setup, and a finished order has no open hours.
+3. **Dates that know the queue.** Plan all groups one after the other, earliest delivery first, only to say **when an
+   order will be ready**. It need not be an optimiser or a plan to the minute. This argues against "only the
+   bottleneck" in the roadmap, see the table above. *Done when* `run 1.75` names more than 35 of the 43.
+4. **Time on a work step.** Working time names a step and whether it was setup or run. The order then shows planned
+   and real hours for both. Today it shows only "2:43 h gearbeitet" in total; "Rüsten" is free text in a note.
+   *Done when* the next quotation for the same part can show what it really took.
+5. **The steps of a part come back with its next order.** Here the test wrote 1,317 steps, by hand it would be
+   the same for every repeat order. The roadmap says "no routings to maintain", and that can stay: propose the steps of the last order for
+   this article, scaled to the new quantity, and let a person confirm.
+6. **A right only for reporting.** Somebody at a machine may report begun, pieces and done, but not change the plan.
+7. **Holidays once per company**, not per group.
+8. **Say what is wrong with a number.** Accept `2.50` and `48.00`, or name the field and the reason.
+
+Not needed for a shop like this, as far as the test shows: shift models (hours per day were enough), an optimiser, or a plan per machine.
+
+## Run it again
+
+See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS. The remaining days of the 69 steps, the table of five sets and
+the single questions came from one-off scripts that are not in the repository. The simulation starts from today's date, so another day gives slightly
+other numbers.

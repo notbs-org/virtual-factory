@@ -55,4 +55,19 @@ finish orders.
    python3 tests/run.py parallel
    ```
 
+## The workshop
+
+`workshop.py` needs no lines: it simulates a job shop with 29 machines and reports setup, run and finished steps to NABS.
+
+```sh
+python3 tests/workshop.py plan        # only the simulation
+python3 tests/workshop.py run         # a normal month
+python3 tests/workshop.py run 1.75    # a full shop; use a fresh installation, the orders add up
+```
+
+The company must record working time and use the workload. The office access also needs `registry.working-time.record` and
+`registry.working-time.read`. A day has at most 24 hours per access, so each machine needs its own: `WORKSHOP_ACCESSES`
+is a JSON file with a list of 36 `{"client_id", "client_secret"}`. In the test their role had `registry.working-time.record`,
+`registry.working-time.read`, `manufacturing.assembly-order.read`, `manufacturing.plan.read` and `sales.order.read`. Keep the file out of the repository.
+
 Results are in the reports in [docs](../docs).
