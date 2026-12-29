@@ -111,10 +111,22 @@ later delivery date was created first. 2026.12.29.2 fixes the error; on 2026.12.
 | with an unknown `version_id`, or that of another part | 409 | not tested | 409, nothing counted |
 | with the part's own `version_id` when no order waits | 409 | not tested | 409, nothing counted; without `version_id` 201, and the next order gets its parts |
 
+## All cases on NABS 2026.12.29.5
+
+All 18 cases of [`tests`](../tests/README.md) ran on 2026.12.29.5 with the same bridge: everything as expected, lines, NABS and
+stock agree. Fixed since the results above:
+
+| | Before | **2026.12.29.5** |
+|---|---|---|
+| Number taken back already, no piece left in the report | 409 `inventory_refused` | 422 `serial_number_unknown`, also if more pieces are asked for |
+| Count with a `version_id` that is unknown or of another part | 409 without a code | 409 `inventory-unknown-version` |
+
+What the workload page looks like with these lines: [report](test-report-2026-12-29-workload-page.md).
+
 ## Wishes
 
 - **Bridge:** without parts it ends, and somebody has to start it again after every delivery. It could wait and go on once parts are reserved.
 - **Bridge:** when the customer wants more, it says that the office has to clarify the quantity, but not how: a second assembly order for the rest.
-- **NABS:** the 409 of a count with a `version_id` no order waits for has neither a code nor a detail, also in 2026.12.29.2.
+- **NABS:** the 409 of a count with a `version_id` no order waits for has neither a code nor a detail, also in 2026.12.29.2. **Fixed in 2026.12.29.5.**
 
 The planning points from the [bottleneck report](test-report-2026-12-29-bottleneck.md#for-the-core) are not repeated here, and nothing of them was built into the bridge.
