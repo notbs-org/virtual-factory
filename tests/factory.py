@@ -4,6 +4,7 @@ Everything here talks to the published API and to the broker, as any client woul
 """
 
 import datetime
+import http.server
 import json
 import os
 import pathlib
@@ -95,6 +96,11 @@ class Office:
             per = line.get("quantity") or ea(line["pieces"])
             pieces = quantity if parts_for is None else parts_for
             self.add(line["sku"], Decimal(per["value"]) * pieces - self.stock(line["sku"], "available"), per["unit"])
+        sales = self.sell(sku, quantity, price, delivery)
+        return self.build(sales["id"], sales["lines"][0]["id"], quantity)
+
+    def sell(self, sku, quantity, price=None, delivery=None):
+        """A confirmed customer order that Inventory knows."""
         quotation = str(uuid.uuid4())
         for customer in self.call("GET", "/partners?role=customer&limit=20")["items"]:
             status, answer = self.ask("POST", "/sales/quotations", {"id": quotation, "offer": {
@@ -116,7 +122,32 @@ class Office:
             if status == 200 and answer.get("lines"):
                 break
             time.sleep(0.3)
-        return self.build(sales["id"], sales["lines"][0]["id"], quantity)
+        return sales
+
+    def change(self, order, quantity):
+        """The customer wants another quantity of this assembly order's line."""
+        sales = self.call("GET", f"/sales/orders/{order['sales_order_id']}")
+        return self.ask("POST", f"/sales/orders/{sales['id']}/change", {
+            "command_id": str(uuid.uuid4()), "expected_revision": sales["revision"], "lines": [
+                {"id": line["id"], "quantity": ea(quantity) if line["id"] == order["line_id"] else line["quantity"]}
+                for line in sales["lines"]]})
+
+    def buy(self, sales_order, sku):
+        """Order what this customer order lacks from the suppliers; the purchase order and its line for `sku`."""
+        drafts = self.call("POST", f"/procurement/sales-orders/{sales_order}/purchase-orders", {"command_id": str(uuid.uuid4())})
+        [(purchase, line)] = [(draft["purchase_order_id"], line["line_id"]) for draft in drafts["purchase_orders"]
+                              for line in draft["lines"] if line["sku"] == sku]
+        self.call("POST", f"/procurement/order-purchase-orders/{purchase}/issue", {
+            "command_id": str(uuid.uuid4()), "expected_revision": 1})
+        for _ in range(60):  # Inventory hears of it from Procurement
+            if self.ask("GET", f"/inventory/purchase-orders/{purchase}/receipts")[0] == 200:
+                break
+            time.sleep(0.3)
+        return purchase, line
+
+    def receive(self, purchase, line, quantity):
+        return self.ask("POST", f"/inventory/purchase-orders/{purchase}/receipts", {
+            "command_id": str(uuid.uuid4()), "lines": [{"line_id": line, "quantity": ea(quantity)}]})
 
     def build(self, sales_order, line, quantity):
         """An assembly order for a line of the customer order, or for a part of a machine on it."""
@@ -182,11 +213,11 @@ class Lines:
 class Bridge:
     """bridge.py as it ships, for one line; prints and keeps what it says."""
 
-    def __init__(self, line, number, *arguments):
+    def __init__(self, line, number, *arguments, env=None):
         self.line, self.said = line, []
         self.process = subprocess.Popen(
             [sys.executable, "-u", HERE.parent / "bridge.py", number, *arguments],
-            env={**os.environ, "MQTT_TOPIC": line}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            env={**os.environ, "MQTT_TOPIC": line, **(env or {})}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))  # also when started in the background
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
@@ -210,6 +241,52 @@ class Bridge:
         code = self.process.wait(seconds)
         self.reader.join()
         return code
+
+
+class Gate:
+    """Stands between a bridge and NABS, so that a test can take NABS away from this bridge alone."""
+
+    def __init__(self):
+        self.mode = "open"
+        # "away": no answer. "busy": 503 to a finished piece, which NABS never gets.
+        # "lost": NABS books the piece, but its answer never arrives.
+        self.reports = []  # (command, what NABS answered or None) of every finished piece that came by
+        gate, target = self, urllib.parse.urlsplit(os.environ["NABS_URL"])
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def handle_request(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) or None
+                mode, piece = gate.mode, self.path.endswith("/completions")
+                status = answer = None
+                if mode != "away" and not (mode == "busy" and piece):
+                    request = urllib.request.Request(f"{target.scheme}://{target.netloc}{self.path}", body, {
+                        name: value for name, value in self.headers.items() if name.lower() not in ("host", "connection")})
+                    try:
+                        with urllib.request.urlopen(request, timeout=30) as response:
+                            status, answer = response.status, response.read()
+                    except urllib.error.HTTPError as error:
+                        status, answer = error.code, error.read()
+                if piece:
+                    gate.reports.append((json.loads(body)["command_id"], status))
+                if mode == "busy" and piece:
+                    status, answer = 503, b"{}"
+                if mode == "away" or (mode == "lost" and piece):
+                    self.close_connection = True
+                    return
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(answer)))
+                self.end_headers()
+                self.wfile.write(answer)
+
+            do_GET = do_POST = handle_request
+
+            def log_message(self, *_):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        here = f"http://127.0.0.1:{self.server.server_port}"
+        self.env = {"NABS_URL": here, "NABS_TOKEN_URL": here + urllib.parse.urlsplit(os.environ["NABS_TOKEN_URL"]).path}
 
 
 class Books:

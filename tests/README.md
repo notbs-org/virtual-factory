@@ -20,17 +20,26 @@ finish orders.
 | `built_in` | A piece in a finished machine cannot be taken back until the machine is. |
 | `gone` | A finished piece that is no longer in stock cannot be taken back. |
 | `bottleneck` | One line makes parts for two others. One of these is overbooked in NABS, then breaks down in the middle of an order. A small foreman program (`shop.py`) proposes another line or longer hours, the test agrees, and the lines follow what NABS has stored. Start the lines with `4 2 1`. |
+| `serials` | Taking back with a wrong serial number, one taken back already, and too few numbers. Needs no line. |
+| `away` | NABS gives no answer, refuses a finished piece, or books it while its answer is lost. A gate in the test does that to this bridge alone. |
+| `restarted` | The bridge is killed four times in one order, also with a piece that is not booked yet. |
+| `scarce` | Two orders at once need the same part, which is enough for 5 of 8 pieces. Needs two lines. |
+| `delivered` | A bought part arrives in two deliveries, the second also while the line runs. |
+| `changed` | The customer wants fewer, then more pieces, while the line runs. |
+| `first_count` | A part that was never in stock is counted while two orders wait for it. Needs no line and a NABS newer than 2026.12.29.1. |
 
 ## Run
 
 1. Start the broker and set the variables for `bridge.py` as in the [README](../README.md).
 2. Create a second API access for the office and set `OFFICE_CLIENT_ID` and `OFFICE_CLIENT_SECRET`. Its role needs
-   `inventory.reservation.read`, `inventory.shipment.write`, `inventory.stock-correction.write`, `inventory.warehouse-stock.read`,
+   `inventory.purchase-receipt.write`, `inventory.reservation.read`, `inventory.shipment.write`, `inventory.stock-correction.write`, `inventory.warehouse-stock.read`,
    `inventory.warehouse-stock.journal.read`, `manufacturing.settings.write`, `manufacturing.workload.read`,
    `manufacturing.workload.write`, `manufacturing.assembly-order.complete`, `manufacturing.assembly-order.create`,
    `manufacturing.assembly-order.read`, `manufacturing.plan.read`, `master-data.article.read`, `master-data.article.register`,
    `master-data.article-unit-roles.write`, `manufacturing.bom-revision.draft`, `manufacturing.bom-revision.release`,
-   `master-data.company-profile.read`, `master-data.partner.read`, `sales.order.confirm`,
+   `master-data.company-profile.read`, `master-data.partner.read`, `master-data.purchase-price.read`,
+   `procurement.purchase-order.draft.write`, `procurement.purchase-order.issue`, `procurement.purchase-order.read`,
+   `sales.order.change`, `sales.order.confirm`,
    `sales.order.draft.create`, `sales.order.read`, `sales.quotation.convert`, `sales.quotation.draft.write`,
    `sales.quotation.issue`, `sales.quotation.read` and `sales.quotation.record-decision`.
 3. Start Open Industry Project's development server (`npm run dev -- --port 5199`) and the lines, here three
