@@ -488,8 +488,10 @@ def serials():
     refused("the 2nd again, 2 pieces left", unknown, three, 1, [names[1]])
     test.expect("the 4th taken back", test.take(single, serial_numbers=names[3:]), (201, None))
     before = test.state()
-    # With no piece left in the report NABS says so (pieces_left 0) and does not look at the number.
-    refused("the 4th again, no piece left in its report", (409, "inventory_refused"), single, 1, names[3:])
+    refused("the 4th again, no piece left in its report", unknown, single, 1, names[3:])
+    refused("the same, 3 pieces wanted", unknown, single, 3, names[3:])
+    refused("a number that does not exist there", unknown, single, 1, ["VF-NOPE"])
+    refused("no number there", (409, "inventory_refused"), single, 1, None)
     for name in (names[1], names[3]):
         test.expect("finished again", test.report(serial_numbers=[name])[1], (201, None))
     test.expect("completed", test.state()["state"], "completed")
@@ -719,7 +721,7 @@ def first_count():
         log(f"{part}: count of 3 {'with' if versioned else 'without'} version_id, 2 orders for 2 wait")
         versions = {component["sku"]: component["accepts"]["version_id"] for component in late["components"]}
         for what, foreign in (("unknown version", str(uuid.uuid4())), ("version of another part", versions[other])):
-            test.expect(f"{what}, status", count(3, foreign)[0], 409)
+            test.expect(what, count(3, foreign), (409, "inventory-unknown-version"))
         test.expect("nothing counted", (office.stock(part), part_of(office, soon, part), part_of(office, late, part)), (0, 0, 0))
         test.expect("count", count(3, versions[part] if versioned else None), (201, None))
         test.expect("earliest delivery first", (part_of(office, soon, part), part_of(office, late, part)), (2, 1))
