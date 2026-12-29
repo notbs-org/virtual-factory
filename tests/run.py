@@ -404,7 +404,7 @@ def bottleneck():
     friday = today + datetime.timedelta(days=18 - today.weekday())  # of the week after next, a whole week to plan
     skus = ("VF-STATION", "VF-GUARD", "VF-SCREW")
     orders = []
-    # Before the orders: a first count does not reach orders that wait already.
+    # Before the orders: up to NABS 2026.12.29.1 a first count does not reach orders that wait already.
     for sku, free in (("VF-GUARD", 0), ("VF-SCREW", 8 * 13)):
         office.add(sku, free - office.stock(sku, "available"))
     for pieces, needed in ((4, 16), (6, 24), (3, 10)):
@@ -615,8 +615,9 @@ def rivals(office, at_once):
     return list(at_once.map(lambda sale: office.build(sale["id"], sale["lines"][0]["id"], 4), sold))
 
 
-def part_of(office, order):
-    [part] = office.call("GET", f"/inventory/assembly-orders/{order['id']}")["components"]
+def part_of(office, order, sku="VF-BOLT"):
+    """How many of this part are reserved for the assembly order."""
+    [part] = [part for part in office.call("GET", f"/inventory/assembly-orders/{order['id']}")["components"] if part["sku"] == sku]
     return int(part["reserved"]["value"])
 
 
@@ -701,22 +702,35 @@ def first_count():
     """A part that was never in stock is counted while two orders wait for it, then a third order comes."""
     agree = True
     for versioned in (False, True):
-        office, test, unique = Office(), Check(), uuid.uuid4().hex[:6].upper()
-        machine, part = f"VF-M{unique}", f"VF-P{unique}"
-        article(office, machine, [{"sku": part, "name": "New part", "quantity": "1", "unit": "EA"}])
+        office, lines, test, unique = Office(), Lines(), Check(), uuid.uuid4().hex[:6].upper()
+        machine, part, other = (f"VF-{kind}{unique}" for kind in "MPQ")
+        article(office, machine, [{"sku": sku, "name": "New part", "quantity": "1", "unit": "EA"} for sku in (part, other)])
         today = datetime.date.today()
+
+        def count(pieces, version=None):
+            return TakeBack.refusal(office.ask("POST", "/inventory/stock-corrections", {
+                "command_id": str(uuid.uuid4()), "sku": part, "reason": "Virtual factory test", "counted": ea(pieces)}
+                | ({"version_id": version} if version else {})))
 
         def waiting(days, pieces=2):
             return office.order(machine, pieces, price="50", delivery=today + datetime.timedelta(days=days), count=False)
 
         late, soon = waiting(40), waiting(20)
         log(f"{part}: count of 3 {'with' if versioned else 'without'} version_id, 2 orders for 2 wait")
-        test.expect("count", TakeBack.refusal(office.ask("POST", "/inventory/stock-corrections", {
-            "command_id": str(uuid.uuid4()), "sku": part, "reason": "Virtual factory test", "counted": ea(3)}
-            | ({"version_id": late["components"][0]["accepts"]["version_id"]} if versioned else {}))), (201, None))
-        test.expect("earliest delivery first", (part_of(office, soon), part_of(office, late)), (2, 1))
+        versions = {component["sku"]: component["accepts"]["version_id"] for component in late["components"]}
+        for what, foreign in (("unknown version", str(uuid.uuid4())), ("version of another part", versions[other])):
+            test.expect(f"{what}, status", count(3, foreign)[0], 409)
+        test.expect("nothing counted", (office.stock(part), part_of(office, soon, part), part_of(office, late, part)), (0, 0, 0))
+        test.expect("count", count(3, versions[part] if versioned else None), (201, None))
+        test.expect("earliest delivery first", (part_of(office, soon, part), part_of(office, late, part)), (2, 1))
         third = waiting(10, 1)
-        test.expect("the third overtakes nobody", [part_of(office, order) for order in (soon, late, third)], [2, 1, 0])
+        test.expect("the third overtakes nobody", [part_of(office, order, part) for order in (soon, late, third)], [2, 1, 0])
+        office.add(other, 5)
+        lines.control("/restart?line=1")
+        test.expect("the line makes the first order", Bridge("line1", number(soon)).wait(), 0)
+        test.expect("a piece of the second", TakeBack(office, late).report()[1], (201, None))
+        test.expect("one more without a part", TakeBack(office, late).report()[1], (409, "inventory_refused"))
+        test.expect("line, stock", (lines.good("line1", number(soon)), office.stock(part)), (2, 0))
         agree &= test.agree
         Office.leave()
     return agree

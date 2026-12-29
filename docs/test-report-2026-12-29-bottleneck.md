@@ -45,9 +45,11 @@ shift models out on purpose.
 ## For the Core
 
 Everything found in the tests so far that is still open in 2026.12.28.14, most important first.
-What has changed since: [report on 2026.12.29.1](test-report-2026-12-29-faults.md).
+What has changed since: [report on 2026.12.29.1 and .2](test-report-2026-12-29-faults.md).
 
 ### 1. Bug: the first count of a part does not reach the orders waiting for it
+
+**Fixed in 2026.12.29.2**, [tested](test-report-2026-12-29-faults.md#first-count-of-a-part-nabs-202612292-first_count).
 
 An assembly order waits for a part that has never been in stock. The part is counted for the first time:
 

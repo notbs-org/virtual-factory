@@ -7,7 +7,7 @@ NABS **2026.12.29.1**, demo company, invented data only, two simulated lines. `b
 
 | | |
 |---|---|
-| **Errors in NABS** | None new. The first count of a part that orders wait for is still wrong in this version, as announced. One answer differs from what was expected, see [1](#1-serial-numbers-serials). |
+| **Errors in NABS** | None new. The first count of a part that orders wait for is fixed in [2026.12.29.2](#first-count-of-a-part-nabs-202612292-first_count). One answer differs from what was expected, see [1](#1-serial-numbers-serials). |
 | **Errors in the bridge** | None. |
 | **Wishes** | [Three](#wishes), none urgent. |
 
@@ -97,20 +97,24 @@ Stock, free and reserved bolts were read more than 300 times meanwhile and never
 | Second assembly order for the 2 more | 6 + 2 pieces | 201; 6 + 2 made and booked |
 | Only the assembly order lowered, 10 → 5 (`lowered`) | line stops at 5 | 200; 5 made, 5 booked, the next order runs |
 
-## Waits for the next version: `first_count`
+## First count of a part, NABS 2026.12.29.2: `first_count`
 
-A part that was never in stock is counted while two orders wait for it. The case is ready. On this version it
-fails, as expected, so it does find the error:
+A part that was never in stock is counted while two orders for 2 pieces each wait for it. The order with the
+later delivery date was created first. 2026.12.29.2 fixes the error; on 2026.12.29.1 the same case fails.
 
-| 3 pieces counted, two orders need 2 each | Expected | 2026.12.29.1 |
-|---|---|---|
-| without `version_id` | 201, earliest delivery 2, the other 1, a third order 0 | 201; 0 and 0, **the third order gets 1** |
-| with `version_id` | the same | **409** without a code; 0, 0 and 0 |
+| 3 pieces counted | Expected | 2026.12.29.1 | **2026.12.29.2** |
+|---|---|---|---|
+| without `version_id` | 201; earlier delivery 2, later 1 | 201; 0 and 0 | 201; **2 and 1** |
+| with the `version_id` the orders wait for | the same | 409; 0 and 0 | 201; **2 and 1** |
+| A third order afterwards, due first of all | gets none | without `version_id` it got 1 | gets none |
+| Assembly | starts | not possible | The line makes the 2 pieces of the first order, 1 of the second is reported: 201. One more is 409 `inventory_refused`. Stock 0. |
+| with an unknown `version_id`, or that of another part | 409 | not tested | 409, nothing counted |
+| with the part's own `version_id` when no order waits | 409 | not tested | 409, nothing counted; without `version_id` 201, and the next order gets its parts |
 
 ## Wishes
 
 - **Bridge:** without parts it ends, and somebody has to start it again after every delivery. It could wait and go on once parts are reserved.
 - **Bridge:** when the customer wants more, it says that the office has to clarify the quantity, but not how: a second assembly order for the rest.
-- **NABS:** the 409 of a count with `version_id` has neither a code nor a detail. Not needed any more if the next version accepts it.
+- **NABS:** the 409 of a count with a `version_id` no order waits for has neither a code nor a detail, also in 2026.12.29.2.
 
 The planning points from the [bottleneck report](test-report-2026-12-29-bottleneck.md#for-the-core) are not repeated here, and nothing of them was built into the bridge.

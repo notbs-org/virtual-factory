@@ -26,7 +26,7 @@ finish orders.
 | `scarce` | Two orders at once need the same part, which is enough for 5 of 8 pieces. Needs two lines. |
 | `delivered` | A bought part arrives in two deliveries, the second also while the line runs. |
 | `changed` | The customer wants fewer, then more pieces, while the line runs. |
-| `first_count` | A part that was never in stock is counted while two orders wait for it. Needs no line and a NABS newer than 2026.12.29.1. |
+| `first_count` | A part that was never in stock is counted while two orders wait for it, with and without `version_id`; then the line starts. Needs NABS 2026.12.29.2. |
 
 ## Run
 
