@@ -113,6 +113,49 @@ Most important first. Points 1 and 4 of the [workshop report](test-report-2026-1
 
 Points 2 to 5 are open.
 
+## Checked again on 2026.12.30.8
+
+**Points 2 and 3 are solved.** [`workshop.py`](../tests/workshop.py) now reports the broken milling machine and the seven breakdowns that went over a night as "Maschine steht" instead of
+changing the hours of the group.
+
+| `run 1.75 troubles` | .3 | .8 |
+|---|---|---|
+| Late orders that NABS names, of 47 | 28 | **46** |
+| Called late, but in time in the shop | 3 | **14** ([why](test-report-2026-12-29-workshop.md#checked-again-on-202612308)) |
+
+### Do the dates move when a machine stands, and come back?
+
+Four times machines were reported as standing in the running shop, and the same standstill was given to the simulation.
+
+| Standing | Late in the shop | Late orders that NABS names | "Läuft wieder" |
+|---|---|---|---|
+| none | 47 | 46 | |
+| The only boring mill, 5 working days | 51 | 50, **with all 4 new ones** | all dates as before |
+| 2 of 5 CNC lathes, 5 days | 47 | 46 | all dates as before |
+| all 5 CNC lathes, 5 days | 47 | 46 | all dates as before |
+| 1 of 2 saws, 3 days | 47 | 46 | all dates as before |
+
+- **The dates move in the right direction and by the right amount.** For lathes and saws the shift is within one working day of the shop in 114 of 126 comparisons.
+  Three of the four orders that the boring mill delays were already called late before, as false alarms.
+- **An order with time to spare keeps its date at first.** NABS plans back from the delivery date, so a standstill uses up the reserve before the date moves. That is right for "too late or not", but
+  nobody sees that the reserve is gone: SO-00000260 has the same date before and after, and in the shop it is ready four days later.
+- A few orders become ready earlier, because others that were in front of them are held up at the standing machine. The shop does the same.
+- A begun step stops while its machine stands: 40 hours begun three working days ago have 24 left; with the machine down on all of these days it is 40 again, and the date moves from 1 to 6 January.
+- In the browser it takes one dialog with four fields; the week shows "zu" and "Steht seit 30.12.2026", and "Läuft wieder" is in the same dialog. More machines than the group has, an end today and a start in the
+  future are refused with 422 and a clear text.
+- Finishing pieces while steps are open asks: "Noch nicht als erledigt gemeldet: 20 Abkanten, … Trotzdem fertig melden?"
+
+### For the Core
+
+1. **Show when the reserve is used up**, for example "noch 1 Tag Luft". *Done when* a standstill can be seen on every order that waits for the machine, not only on the late ones.
+2. **Let the person at the machine report it.** With the rights of a worker it is 403.
+3. Small: only whole days can be reported. Most repairs take a few hours. For a week plan that is good enough; "since" with a time would be enough if it is ever needed.
+
+Points 4 ("Bitte prüfen") and 5 (correcting the time of others) are still open.
+
 ## Not tested
+
+A machine that stands longer than reported (NABS then counts it as standing until somebody says it runs; that needs a day to pass).
+
 
 Mistakes in the browser, forgotten running clocks, scrap, part of the pieces reported twice, and the wrong material taken.

@@ -215,6 +215,15 @@ class Workshop:
     def past(self, own):
         return [part for part in own.slices if part.day < self.today and part.kind != "down"]
 
+    def standstills(self):
+        """Machines that stood for more than a part of one day: since when, and the first day they run again."""
+        yield self.broken, min(self.broken_days), later(max(self.broken_days), 1), "Spindelschaden"
+        for own in (own for order in self.orders for own in order.operations):
+            days = [part.day for part in own.slices if part.kind == "down"]
+            if days and days[0] < self.today and days[0] < days[-1]:
+                # It runs again in the course of the last day. NABS counts whole days.
+                yield own.machine, days[0], days[-1] if days[-1] < self.today else later(days[-1], 1), "Störung"
+
     def tell(self):
         machines = sum(facts[0] for facts in GROUPS.values() if facts[2])
         print(f"{machines} machines and {sum(facts[0] for facts in GROUPS.values()) - machines} benches in "
@@ -272,14 +281,12 @@ class Clerk:
         self.ids = {name: str(uuid.uuid4()) for name in GROUPS}
         new = [{"id": self.ids[name], "name": name, "machines": count, "hours": [str(a_day)] * 5 + ["0", "0"]}
                for name, (count, a_day, _) in GROUPS.items()]
-        # One of five machines is broken. NABS knows hours of the group only, so all five work a fifth less.
-        name = self.shop.broken[0]
-        count, a_day, _ = GROUPS[name]
-        new[list(GROUPS).index(name)]["exceptions"] = [{
-            "from": str(self.shop.today), "through": str(max(self.shop.broken_days)),
-            "hours": f"{a_day * (count - 1) / count:g}", "reason": "1 von 5 Maschinen steht, Spindelschaden"}]
         self.office.call("PUT", "/manufacturing/machine-groups", {
             "expected_revision": now["revision"], "gap_days": GAP_DAYS, "groups": kept + new})
+        for machine, since, runs_again, reason in self.shop.standstills():
+            self.office.call("PUT", f"/manufacturing/machine-groups/{self.ids[machine[0]]}/standstills/{uuid.uuid4()}", {
+                "since": str(since), "reason": f"Maschine {machine[1] + 1}: {reason}"}
+                | {"ended" if runs_again <= self.shop.today else "until": str(runs_again)})
 
     def articles(self):
         needed = collections.Counter()

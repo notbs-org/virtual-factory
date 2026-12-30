@@ -306,6 +306,32 @@ This release changes nothing in Manufacturing, Inventory or Sales, so the 18 cas
    bar goes from "Beschaffung" to "Lieferung", as if the order had been bought. *Done when* the stage stays, with its tick.
 6. Small: a paid and closed order is still called "Im Plan" at the top. "Abgeschlossen" would say it. And the assistant button is still read as "Assistent fragen".
 
+## Checked again on 2026.12.30.8
+
+**The dates know the queue now.** NABS names every late order before it happens. The price is more false alarms, and most of them have one cause.
+
+| The full shop, `run 1.75` | .7 | .8 | .8 without the day between two steps |
+|---|---|---|---|
+| Late orders that NABS names, of 43 | 27 | **43** | 43 |
+| Called late, but in time in the shop | 6 | **23** | **5** |
+| Order board with 330 orders, until it can be seen | 2.1 to 2.3 s | **1.3 to 1.5 s** | |
+
+- With [breakdowns](test-report-2026-12-30-troubles.md#checked-again-on-202612308) NABS names 46 of 47, with 14 false alarms (without the day between two steps 45 and 4).
+- All 66 orders that the workload calls late are on the board and at risk.
+- 57 orders say where they wait, for example "wartet vor Bohrwerk". That is the group where the others cost them most time.
+
+**Where the false alarms come from.** Our shop allows one working day between two steps when it promises a date (`gap_days` 1). NABS also adds this day to every step when it works out
+the queue. In the shop a part that is late goes straight to the next machine. 19 of the 23 false alarms are ready one or two days before delivery, and 11 of them are molds with
+many steps. We set the day to 0 for a comparison: 18 of the 23 disappear and no late order is lost.
+
+### For the Core, what is left
+
+1. **Two uses for the day between two steps.** Keep it for planning back from the delivery date. For the question "will it be too late?" leave it out, or show a second, weaker mark such as
+   "eng" for orders that are late only because of it. *Done when* `run 1.75` names at least 42 of 43 with fewer than 10 false alarms.
+2. **Time on a work step**, with setup or run. *Done when* an order shows planned and real hours for each step.
+3. **A right only for reporting** begun, pieces, done and now also "Maschine steht". The person who sees the standing machine gets 403 today, because the report needs the right to change the plan.
+4. **"Fertigung" should stay in the process bar** once the pieces are built, and a paid order should not be called "Im Plan" (see .7).
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
