@@ -318,6 +318,7 @@ This release changes nothing in Manufacturing, Inventory or Sales, so the 18 cas
 
 - With [breakdowns](test-report-2026-12-30-troubles.md#checked-again-on-202612308) NABS names 46 of 47, with 14 false alarms (without the day between two steps 45 and 4).
 - All 66 orders that the workload calls late are on the board and at risk.
+- The 18 cases with the lines ([`tests/run.py`](../tests/run.py)) all pass.
 - 57 orders say where they wait, for example "wartet vor Bohrwerk". That is the group where the others cost them most time.
 
 **Where the false alarms come from.** Our shop allows one working day between two steps when it promises a date (`gap_days` 1). NABS also adds this day to every step when it works out
