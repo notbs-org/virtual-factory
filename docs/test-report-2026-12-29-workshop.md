@@ -13,7 +13,9 @@ NABS 2026.12.29.8, throwaway installation, synthetic data only. Nothing in NABS 
 
 ## The shop
 
-29 machines and 7 benches in 16 groups. Hours are what one machine can be used for per day.
+![The shop as a 3D hall, with signal lights, operators and waiting pallets](images/hall.jpg)
+
+The shop as a [3D hall](../tests/README.md#the-workshop-in-3d) ([video of one day](hall.mp4)). 29 machines and 7 benches in 16 groups. Hours are what one machine can be used for per day.
 
 | Group | Machines | h/day | | Group | Machines | h/day |
 |---|---|---|---|---|---|---|

@@ -71,4 +71,18 @@ The company must record working time and use the workload. The office access als
 is a JSON file with a list of 36 `{"client_id", "client_secret"}`. In the test their role had `registry.working-time.record`,
 `registry.working-time.read`, `manufacturing.assembly-order.read`, `manufacturing.plan.read` and `sales.order.read`. Keep the file out of the repository.
 
+### The workshop in 3D
+
+![The hall: 29 machines and 7 benches in 16 groups, with signal lights, operators and waiting pallets](../docs/images/hall.jpg)
+
+Open [`hall.oip`](hall.oip) in Open Industry Project (**Import project**) and press Play. The signal lights play one day of the full shop with
+breakdowns, 6 to 22 o'clock in 96 seconds: green makes parts, amber is set up, red has broken down, dark is free. A pallet stands for
+up to five orders that wait at 6 o'clock. [Video](../docs/hall.mp4). The hall is only a picture of the simulation; it reports nothing to NABS.
+
+`python3 tests/hall.py OIP_FOLDER` builds it again from `workshop.py` (needs a checkout of Open Industry Project with `npm install`, numpy and Pillow).
+
+The machines are simple models made in `hall.py`. The operator is
+["Mannequin_mp" by Martin Prokš](https://github.com/FreeCAD/FreeCAD-library/tree/master/DummiesAndSculptures/Mannequin_mp) from the FreeCAD library
+([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), converted to GLB with fewer surfaces and in color.
+
 Results are in the reports in [docs](../docs).
