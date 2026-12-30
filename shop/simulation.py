@@ -33,12 +33,13 @@ def moment(value):
     return datetime.datetime.fromisoformat(value)
 
 
-def new(began, busy=1.0, seed=7):
-    """An empty shop at this moment."""
+def new(began, busy=0.85, seed=7, most=150, keep=7, name="shop"):
+    """An empty shop at this moment. Customers go elsewhere while `most` orders are open; shipped work is kept for `keep` days.
+    `name` keeps the orders of one shop apart from those of another in the same company."""
     machines = [{"id": name_id("machine", group, n), "name": f"{group} {n + 1}", "group": group, "status": "free",
                  "since": text(began), "work": None, "down": None, "minutes": {"setup": 0, "run": 0, "down": 0, "open": 0}}
                 for group, (count, _, _) in GROUPS.items() for n in range(count)]
-    return {"now": text(began), "seed": seed, "busy": busy, "machines": machines, "jobs": {}, "deliveries": {},
+    return {"now": text(began), "name": name, "seed": seed, "busy": busy, "most": most, "keep": keep, "machines": machines, "jobs": {}, "deliveries": {}, "inquiry": None,
             "hours": {group: {"week": [facts[1]] * 5 + [0, 0], "exceptions": []} for group, facts in GROUPS.items()},
             "totals": {"orders": 0, "finished": 0, "shipped": 0, "in_time": 0, "pieces": 0, "scrap": 0, "rework": 0,
                        "person_minutes": 0}}
@@ -84,8 +85,7 @@ class Shop:
 
     def minute(self):
         day, since = self.shift()
-        if since == 0 or not hasattr(self, "open"):
-            self.open = {group: self.hours(group, day) * 60 for group in GROUPS}
+        opened = {group: self.hours(group, day) * 60 for group in GROUPS}
         if since == 0:
             self.morning(day)
         self.customers(day, since)
@@ -97,7 +97,7 @@ class Shop:
                 self.happens("delivered", purchase=purchase)
         self.queues = None
         for machine in self.state["machines"]:
-            self.work(machine, since < self.open[machine["group"]])
+            self.work(machine, since < opened[machine["group"]])
 
     def customers(self, day, since):
         """Customers order from 8 to 16 o'clock."""
@@ -111,7 +111,8 @@ class Shop:
                 for n in range(int(wanted) + (dice.random() < wanted % 1)):
                     self.calls.setdefault(dice.randrange(120, 600), []).append((sku, n))
         for sku, n in self.calls.get(since, ()):
-            self.order(sku, day, n)
+            if sum(job["status"] not in ("shipped", "cancelled") for job in self.state["jobs"].values()) < self.state["most"]:
+                self.order(sku, day, n)
 
     def order(self, sku, day, n):
         _, _, least, most, price, operations = PARTS[sku]
@@ -120,20 +121,30 @@ class Shop:
         needed = sum(own[1] if len(own) == 2 else -(-(own[1] + own[2] * quantity) // (GROUPS[own[0]][1] * 60)) + 1
                      for own in operations)
         self.state["totals"]["orders"] += 1
-        self.happens("ordered", key=name_id("order", day, sku, n), sku=sku, quantity=quantity, price=f"{price:g}",
+        self.happens("ordered", key=name_id(self.state["name"], "order", day, sku, n), sku=sku, quantity=quantity, price=f"{price:g}",
                      due=str(later(day, int(needed) + dice.randint(3, 11))))
 
     def morning(self, day):
+        gone = text(self.now - self.state["keep"] * DAY)
+        for job in [one for one in self.state["jobs"].values() if one["status"] in ("shipped", "cancelled") and one["since"] < gone]:
+            del self.state["jobs"][job["id"]]
+        for purchase in [key for key, one in self.state["deliveries"].items() if one["here"] and one["due"] < gone]:
+            del self.state["deliveries"][purchase]
         for job in self.state["jobs"].values():
             if job["status"] == "outside" and job["back"] <= str(day):
                 self.done(job, None)
         if working(day):
-            self.happens("reorder", day=str(day))
+            self.happens("reorder", day=str(day), command=name_id(self.state["name"], "reorder", day))
+            if str(day - 7 * DAY) >= (self.state.get("inquiry") or {"day": ""})["day"]:
+                self.state["inquiry"] = {"day": str(day), "id": name_id(self.state["name"], "inquiry", day), "sku": "WS-SHAFT", "quantity": 150,
+                                         "due": str(later(day, 20))}
+                self.happens("inquiry", key=self.state["inquiry"]["id"], **{
+                    fact: self.state["inquiry"][fact] for fact in ("sku", "quantity", "due")})
 
     def ship(self):
         for job in self.state["jobs"].values():
             if job["status"] == "ready":
-                job["status"], job["shipped"] = "shipped", text(self.now)
+                job["status"], job["since"] = "shipped", text(self.now)
                 self.state["totals"]["shipped"] += 1
                 self.state["totals"]["in_time"] += str(self.now.date()) <= job["due"]
                 self.happens("shipped", job=job["id"], quantity=job["finished"])
@@ -163,6 +174,24 @@ class Shop:
         else:
             job["status"], job["since"] = "waiting", text(self.now)
 
+    def job(self, facts):
+        """New work: id, sales, number, sku, quantity, due and steps {id, title, group, setup, piece | days, start, begun, done}."""
+        self.state["jobs"][facts["id"]] = {"status": "material", "since": text(self.now), "finished": 0, "scrap": 0, "batch": 0,
+                                           "moving": facts["quantity"], "machine": None, **facts}
+        self.fresh(facts["steps"])
+
+    @staticmethod
+    def fresh(steps):
+        for step in steps:
+            step.update(took={"setup": 0, "run": 0}, good=0, scrap=0, rework=0)
+
+    def again(self, job, batch, pieces, steps):
+        """The office wrote the steps for the pieces that are missing after scrap."""
+        self.fresh(steps)
+        job["batch"], job["moving"] = batch, pieces
+        job["steps"] += steps
+        self.ready(job)
+
     def material(self, job):
         """All its raw parts are here."""
         if job["status"] == "material":
@@ -179,6 +208,16 @@ class Shop:
             for waiting in self.queues.values():
                 waiting.sort()
         return self.queues.get(group, [])
+
+    def cancel(self, job):
+        """NABS says that nobody needs it any more."""
+        for machine in self.state["machines"]:
+            if machine["work"] and machine["work"]["job"] == job["id"]:
+                self.phase_ends(machine, "Auftrag beendet")
+                machine["work"] = None
+                if not machine["down"]:
+                    self.now_is(machine, "free")
+        job["status"], job["since"], job["machine"] = "cancelled", text(self.now), None
 
     # ---- machines ----
 
@@ -317,8 +356,7 @@ class Shop:
         elif job["steps"][-1] is step:
             self.finish(job, job["moving"])
         job["machine"] = None
-        self.happens("done", job=job["id"], step=step["id"], machine=own and next(
-            machine["id"] for machine in self.state["machines"] if machine["group"] == step["group"]))
+        self.happens("done", job=job["id"], step=step["id"])
         self.ready(job)
 
     # ---- for people ----
@@ -330,3 +368,17 @@ class Shop:
             return 0
         pieces = own["pieces"] - own["good"] - own["scrap"]
         return round(own["setup_left"] + max(0, pieces - own["ready"]) * own["piece"] + (machine["down"] or {"left": 0})["left"])
+
+    def ends(self, machine):
+        """When it will probably be done, with nights and weekends."""
+        left, now = self.left(machine), self.now
+        for _ in range(60):
+            day = (now - datetime.timedelta(hours=SHIFT_START)).date()
+            opens = datetime.datetime.combine(day, datetime.time(SHIFT_START))
+            closes = opens + datetime.timedelta(hours=self.hours(machine["group"], day))
+            if now < closes:
+                if now + left * MINUTE <= closes:
+                    return now + left * MINUTE
+                left -= (closes - now) / MINUTE
+            now = opens + DAY
+        return None

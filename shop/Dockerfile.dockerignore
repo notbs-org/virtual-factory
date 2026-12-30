@@ -1,0 +1,6 @@
+**
+!LICENSE
+!shop/
+!tests/workshop.py
+!tests/hall.oip
+**/__pycache__

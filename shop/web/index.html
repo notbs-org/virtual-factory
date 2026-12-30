@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virtual Factory · Werkstatt</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">{"imports":{"three":"/three.module.js"}}</script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Virtual Factory <span>Werkstatt</span></h1>
+    <p id="clock">Laden …</p>
+    <p id="link" role="status"></p>
+  </header>
+  <main>
+    <section id="hall" aria-label="Halle">
+      <canvas tabindex="-1" aria-hidden="true"></canvas>
+      <div id="labels" aria-hidden="true"></div>
+      <p id="loading">Die Halle wird geladen …</p>
+      <ul id="legend" aria-label="Farben der Lampen">
+        <li class="run">fertigt</li><li class="setup">rüstet</li><li class="down">steht</li><li class="free">frei</li><li class="closed">keine Schicht</li>
+      </ul>
+      <button id="home" type="button">Ganze Halle</button>
+    </section>
+    <aside id="machine" aria-live="off"></aside>
+  </main>
+  <section id="numbers" aria-label="Zahlen"></section>
+  <section id="questions" aria-labelledby="ask">
+    <h2 id="ask">Was wäre, wenn …?</h2>
+    <p>NABS rechnet mit den echten Aufträgen dieser Werkstatt. Es wird nichts gespeichert.</p>
+    <div id="buttons"></div>
+    <div id="answer" role="status"></div>
+  </section>
+  <section aria-labelledby="all">
+    <h2 id="all">Alle Maschinen und Arbeitsplätze</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Maschine</th><th>Status</th><th>Auftrag</th><th>Arbeitsgang</th><th>Gut / Soll</th><th>Fertig</th><th>Wartet davor</th></tr></thead>
+      <tbody id="table"></tbody>
+    </table></div>
+  </section>
+  <footer>
+    <p>Simulierte Werkstatt mit erfundenen Daten. Unabhängige Vorführung, keine Verbindung zum Open Industry Project.</p>
+    <nav aria-label="Lizenzen"><a href="/notices.txt">Quellen und Lizenzen</a><a href="/license.txt">Apache-2.0</a><a href="/three-license.txt">Three.js</a></nav>
+  </footer>
+</body>
+</html>

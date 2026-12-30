@@ -1,0 +1,129 @@
+import { createHall } from "./hall.js";
+
+const $ = selector => document.querySelector(selector);
+const STATUS = { run: "fertigt", setup: "rüstet", down: "steht still", free: "frei", closed: "keine Schicht" };
+const QUESTIONS = { breakdown: "Eine Fräsmaschine fällt eine Woche aus", shift: "Wo hilft eine zweite Schicht am meisten?",
+  rush: "Können wir einen Eilauftrag annehmen?", material: "Das Material kommt zu spät", forward: "Einen Auftrag vorziehen" };
+let state, chosen, hall;
+
+function make(tag, text, attributes = {}) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+const day = text => new Date(text+"T12:00").toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
+const time = text => text.slice(0, 10) === state.now.slice(0, 10) ? text.slice(11)+" Uhr" : `${day(text.slice(0, 10))} ${text.slice(11)}`;
+const span = minutes => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes/60)} h ${minutes%60} min`;
+const count = number => number.toLocaleString("de-DE");
+
+function choose(name) {
+  chosen = name;
+  hall?.select(name);
+  show();
+}
+
+function machine(one) {
+  const nodes = [make("h2", one.name), make("p", STATUS[one.status], { class: "status "+one.status })];
+  if (one.reason) nodes.push(make("p", `Störung: ${one.reason}, seit ${time(one.down_since)}`, { class: "reason" }));
+  if (one.work) {
+    const own = one.work, facts = make("dl");
+    const add = (name, value, late) => { facts.append(make("dt", name), make("dd", value, late ? { class: "late" } : {})); };
+    add("Auftrag", `${own.number}`);
+    add("Artikel", own.article);
+    add("Arbeitsgang", own.step);
+    add("Gut / Soll", `${count(own.good)} / ${count(own.target)}`);
+    if (own.scrap) add("Ausschuss", count(own.scrap));
+    if (own.rework) add("Nacharbeit", count(own.rework));
+    add("Restzeit", span(own.left));
+    if (own.ends) add("Voraussichtlich fertig", time(own.ends));
+    add("Liefertermin", day(own.due), own.ends && own.ends.slice(0, 10) >= own.due);
+    nodes.push(facts, make("progress", null, { value: own.good, max: own.target, "aria-label": "Gute Stücke" }));
+    const link = make("a", "Auftrag in NABS öffnen", { href: own.link, target: "_blank", rel: "noopener noreferrer" });
+    const line = make("p");
+    line.append(link);
+    nodes.push(line);
+  }
+  const queue = state.queues[one.group];
+  nodes.push(make("h3", queue.count ? `${queue.count} Aufträge warten vor ${one.group}` : `Vor ${one.group} wartet nichts`));
+  if (queue.count) {
+    const list = make("ol");
+    for (const job of queue.first) list.append(make("li", `${job.number}: ${count(job.quantity)} × ${job.article}, bis ${day(job.due)}`));
+    nodes.push(list);
+  }
+  return nodes;
+}
+
+function show() {
+  if (!state) return;
+  $("#clock").textContent = new Date(state.now).toLocaleString("de-DE", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })+" Uhr";
+  const { nabs, orders, totals } = state;
+  $("#link").textContent = nabs.away ? `NABS ist nicht erreichbar. Die Werkstatt arbeitet weiter, ${nabs.waiting} Meldungen warten.`
+    : nabs.differences.length ? `Mit NABS verbunden · ${nabs.differences.length} Abweichungen` : "Mit NABS verbunden · beide Seiten gleich";
+  $("#link").classList.toggle("bad", nabs.away);
+  const one = state.machines.find(m => m.name === chosen);
+  $("#machine").replaceChildren(...(one ? machine(one) : [make("h2", "Maschine wählen"), make("p", "Klicken Sie in der Halle oder in der Liste auf eine Maschine.")]));
+  const working = state.machines.filter(m => m.status === "run" || m.status === "setup").length;
+  $("#numbers").replaceChildren(...[
+    [working, "Maschinen und Plätze arbeiten"], [state.machines.filter(m => m.status === "down").length, "stehen mit Störung"],
+    [orders.waiting+orders.working, "Aufträge in Arbeit"], [orders.outside, "außer Haus"], [orders.material, "warten auf Rohteile"],
+    [totals.shipped, "Aufträge versandt"], [totals.pieces, "gute Stücke"], [totals.scrap, "Ausschuss"]
+  ].map(([value, name]) => { const box = make("div", name); box.prepend(make("strong", count(value))); return box; }));
+  const focused = document.activeElement?.dataset?.machine;
+  $("#table").replaceChildren(...state.machines.map(m => {
+    const row = make("tr"), cell = make("td"), button = make("button", m.name, { type: "button", "data-machine": m.name });
+    button.addEventListener("click", () => { choose(m.name); $("#machine").scrollIntoView({ block: "nearest" }); });
+    cell.append(button);
+    const status = make("td");
+    status.append(make("span", STATUS[m.status]+(m.reason ? `: ${m.reason}` : ""), { class: "status "+m.status }));
+    row.append(cell, status, ...[m.work && `${m.work.number} ${m.work.article}`, m.work?.step, m.work && `${count(m.work.good)} / ${count(m.work.target)}`,
+      m.work?.ends && time(m.work.ends), state.queues[m.group].count].map(text => make("td", text ?? "–")));
+    return row;
+  }));
+  if (focused) document.querySelector(`[data-machine="${focused}"]`)?.focus({ preventScroll: true });
+  hall?.update(state);
+}
+
+for (const [name, title] of Object.entries(QUESTIONS)) {
+  const button = make("button", title, { type: "button", "aria-pressed": "false" });
+  button.addEventListener("click", () => ask(name, button));
+  $("#buttons").append(button);
+}
+async function ask(name, button) {
+  const all = [...document.querySelectorAll("#buttons button")];
+  all.forEach(b => { b.disabled = true; b.setAttribute("aria-pressed", b === button); });
+  $("#answer").replaceChildren(make("p", "NABS rechnet …"));
+  try {
+    const response = await fetch("/ask/"+name);
+    if (!response.ok) throw new Error(response.status);
+    const answer = await response.json(), nodes = [make("strong", answer.answer)];
+    if (answer.note) nodes.push(make("small", answer.note));
+    if (answer.options) nodes.push(table(["Zweite Schicht", "Danach zu spät", "Termine ändern sich"], answer.options.map(o => [o.name, o.late, o.changed])));
+    if (answer.rows?.length) nodes.push(table(["Auftrag", "Liefertermin", "Fertig bisher", "Fertig dann", ""],
+      answer.rows.map(r => [r.number, r.due, r.before, r.after, r.late === r.was_late ? r.late ? "bleibt zu spät" : "" : r.late ? "jetzt zu spät" : "jetzt rechtzeitig"])));
+    if (answer.changed > answer.rows?.length) nodes.push(make("p", `Insgesamt ändern sich ${answer.changed} Aufträge.`));
+    $("#answer").replaceChildren(...nodes);
+  } catch {
+    $("#answer").replaceChildren(make("p", "NABS antwortet gerade nicht. Bitte in einer Minute noch einmal fragen."));
+  }
+  all.forEach(b => { b.disabled = false; });
+  button.focus();
+}
+function table(names, rows) {
+  const box = make("div", null, { class: "scroll" }), own = make("table"), head = make("tr"), body = make("tbody"), top = make("thead");
+  head.append(...names.map(name => make("th", name)));
+  body.append(...rows.map(row => { const line = make("tr"); line.append(...row.map(cell => make("td", cell))); return line; }));
+  top.append(head);
+  own.append(top, body);
+  box.append(own);
+  return box;
+}
+
+const events = new EventSource("/events");
+events.onmessage = event => { state = JSON.parse(event.data); show(); };
+events.onerror = () => { $("#link").textContent = "Die Verbindung zur Werkstatt ist unterbrochen. Sie kommt von selbst zurück."; $("#link").classList.add("bad"); };
+$("#home").addEventListener("click", () => hall?.home());
+createHall($("canvas"), $("#labels"), choose).then(made => { hall = made; $("#loading").remove(); show(); }, error => {
+  console.error(error);
+  $("#loading").textContent = "Die 3D-Ansicht braucht WebGL. Die Liste unten zeigt dasselbe.";
+});

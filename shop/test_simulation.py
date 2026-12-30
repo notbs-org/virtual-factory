@@ -1,0 +1,95 @@
+"""The workshop without NABS: python3 -m unittest shop.test_simulation"""
+import datetime
+import json
+import random
+import unittest
+
+from shop import simulation
+from tests.workshop import DAY, PARTS
+
+BEGAN = datetime.datetime(2026, 12, 7, 6)
+
+
+def steps(job, batch=0, pieces=None):
+    return [{"id": simulation.name_id(job, batch, n), "title": f"{n * 10 + 10} {own[0]}", "begun": False, "done": False,
+             "pieces": pieces} | ({"days": own[1]} if len(own) == 2 else {"group": own[0], "setup": own[1], "piece": own[2]})
+            for n, own in enumerate(PARTS[job.split()[0]][5])]
+
+
+def office(shop, events):
+    """Turns orders into work at once; every raw part is there."""
+    for one in events:
+        if one["kind"] == "ordered":
+            job = f"{one['sku']} {one['key']}"
+            shop.job({"id": job, "number": one["key"], "sku": one["sku"], "quantity": one["quantity"], "due": one["due"],
+                      "steps": steps(job)})
+            shop.material(shop.state["jobs"][job])
+        elif one["kind"] == "again":
+            shop.again(shop.state["jobs"][one["job"]], one["batch"], one["quantity"], steps(one["job"], one["batch"], one["quantity"]))
+
+
+def run(days, restarts=None, busy=1.75):
+    """Work in slices of 30 minutes. `restarts` decides when the shop is saved, forgotten and loaded again."""
+    shop, seen = simulation.Shop(simulation.new(BEGAN, busy, most=1000, keep=100)), []
+    for n in range(1, days * 48 + 1):
+        events = shop.advance(BEGAN + n * datetime.timedelta(minutes=30))
+        office(shop, events)
+        seen += events
+        if restarts and restarts.random() < 0.3:
+            shop = simulation.Shop(json.loads(json.dumps(shop.state)))
+    return shop, seen
+
+
+class Workshop(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.shop, cls.events = run(28)
+
+    def test_the_same_after_restarts(self):
+        shop, events = run(28, random.Random(1))
+        self.assertEqual(events, self.events)
+        self.assertEqual(shop.state, self.shop.state)
+
+    def test_enough_happens(self):
+        kinds = {one["kind"] for one in self.events}
+        self.assertGreaterEqual(self.shop.state["totals"]["orders"], 330)
+        self.assertLessEqual({"stands", "runs", "again", "scrap", "interrupted", "resumed", "shipped", "pieces"}, kinds)
+        self.assertGreater(self.shop.state["totals"]["shipped"], 150)
+
+    def test_steps_in_order_and_pieces_exact(self):
+        made, scrap = {}, {}
+        for one in self.events:
+            if one["kind"] in ("pieces", "scrap"):
+                count = made if one["kind"] == "pieces" else scrap
+                count[one["job"]] = count.get(one["job"], 0) + one["quantity"]
+        for job in self.shop.state["jobs"].values():
+            done = [own["done"] for own in job["steps"]]
+            self.assertEqual(done, sorted(done, reverse=True), job["number"])
+            self.assertEqual(made.get(job["id"], 0), job["finished"])
+            self.assertEqual(scrap.get(job["id"], 0), job["scrap"])
+            self.assertLessEqual(job["finished"], job["quantity"])
+            if job["status"] == "shipped":
+                self.assertEqual(job["finished"], job["quantity"])
+
+    def test_one_machine_one_job(self):
+        working = [one["work"]["job"] for one in self.shop.state["machines"] if one["work"]]
+        self.assertEqual(len(working), len(set(working)))
+        self.assertEqual(sorted(working), sorted(job["id"] for job in self.shop.state["jobs"].values() if job["status"] == "working"))
+
+    def test_times_are_the_minutes_of_the_machines(self):
+        reported = sum(one["minutes"] for one in self.events if one["kind"] == "time")
+        open_phase = sum(one["work"]["phase"] for one in self.shop.state["machines"] if one["work"])
+        self.assertEqual(reported + open_phase, sum(one["minutes"][kind] for one in self.shop.state["machines"] for kind in ("setup", "run")))
+        self.assertTrue(all(one["minutes"] <= 1440 for one in self.events if one["kind"] == "time"))
+
+    def test_a_second_shift_works_longer(self):
+        shop = simulation.Shop(simulation.new(BEGAN))
+        shop.state["hours"]["Rundschleifen"]["exceptions"] = [
+            {"from": "2026-12-07", "through": "2026-12-11", "hours": 16, "only_closed": False}]
+        self.assertEqual(shop.hours("Rundschleifen", BEGAN.date()), 16)
+        self.assertEqual(shop.hours("Rundschleifen", BEGAN.date() + 7 * DAY), 8)
+        self.assertEqual(shop.hours("Rundschleifen", BEGAN.date() + 5 * DAY), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

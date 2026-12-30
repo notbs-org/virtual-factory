@@ -27,6 +27,9 @@ system is changed; without this repository, nothing of it shows.
 A second test has a whole job shop, 29 machines and 7 benches in 3D, that reports each step to NABS:
 [video](docs/hall-live.mp4), [how](tests/README.md#the-workshop-in-3d).
 
+**[The workshop that never stops](shop/README.md)** is the same job shop as a permanent simulation: orders, material, shifts,
+breakdowns, scrap and shipping, in step with a NABS test company, with the hall as a web page.
+
 ## Watch the cell live
 
 With Docker Compose and a WebGL 2 browser:

@@ -1,0 +1,16 @@
+Virtual Factory, workshop
+=========================
+
+This demonstration is independent. It is not affiliated with or endorsed by the Open Industry Project.
+All companies, customers, orders and people in it are invented.
+
+Virtual Factory: Apache License 2.0, see /license.txt.
+  The machine, sign and pallet models were made for this repository (tests/hall.py). The hall comes from tests/hall.oip,
+  which also opens in Open Industry Project (https://www.openindustryproject.org/).
+
+The figure of the machine operator: "Mannequin_mp" by Martin Prokš, from the FreeCAD library,
+  https://github.com/FreeCAD/FreeCAD-library/tree/master/DummiesAndSculptures/Mannequin_mp
+  Creative Commons Attribution 3.0, https://creativecommons.org/licenses/by/3.0/
+  Changed: converted to GLB with fewer surfaces and in color.
+
+Three.js 0.188.0 with OrbitControls, GLTFLoader and utilities: MIT License, see /three-license.txt.

@@ -1,0 +1,29 @@
+"""Runs the workshop: python3 -m shop. See README.md in this folder."""
+import argparse
+import threading
+
+from shop import connector
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="python3 -m shop")
+    parser.add_argument("--journal", default="shop.db", help="the file with everything the shop knows (shop.db)")
+    parser.add_argument("--weeks-back", type=int, default=0, help="begin so many weeks ago and catch up; only for a new journal")
+    parser.add_argument("--busy", type=float, default=0.85, help="how many orders come in: 0.85 lasts, more fills the shop up")
+    parser.add_argument("--most", type=int, default=150, help="open orders at which customers go elsewhere")
+    parser.add_argument("--port", type=int, default=8095, help="of the web page; 0 for none")
+    parser.add_argument("--catch-up", action="store_true", help="end when the shop has reached the present minute (for tests)")
+    args = parser.parse_args()
+    factory = connector.Factory(args.journal, connector.Connector(), args.weeks_back, busy=args.busy, most=args.most)
+    if args.port:
+        from shop import server
+        threading.Thread(target=server.serve, args=(factory, args.port), daemon=True).start()
+    if args.catch_up:
+        while factory.tick() or factory.pump() or factory.journal.waiting():
+            pass
+    else:
+        factory.run()
+
+
+if __name__ == "__main__":
+    main()
