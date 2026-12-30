@@ -245,6 +245,19 @@ no axe findings at 1440 and 390 px.
 
 All 18 cases with the lines ran without a deviation.
 
+## Checked again on 2026.12.30.5
+
+The three points that were on `main`. The full shop again gives 27 of 43 late orders and 6 false alarms, and all 18 cases with the lines ran without a deviation.
+
+| | 2026.12.30.4 | 2026.12.30.5 |
+|---|---|---|
+| Begun for two days, 20 of 40 pieces finished, so 4 h left | 1 h left | **solved:** 4 h left |
+| The button "Fertig" of a finished step | another name for screen readers | **solved:** axe finds nothing on the work steps |
+| Order board, answer in the browser | 5.2 to 5.4 s, with some more orders | **better, not solved:** 3.5 to 3.7 s. Asked alone, same orders: 1.3 s, before 1.7 s |
+
+The page still asks for the board, the tasks and the number of notifications at the same moment, and each takes as long as the others. *Done when* the three
+share one answer, or the page shows the board first. Points 1, 2, 3 and 5 of [the list for .4](#for-the-core-what-is-left) are open and unchanged: this release does not touch them.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
