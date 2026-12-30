@@ -24,6 +24,9 @@ A person starts the bridge with the number of an assembly order. The bridge give
 quantity, the line counts good parts, and the bridge books each one as a finished piece. Neither
 system is changed; without this repository, nothing of it shows.
 
+A second test has a whole job shop, 29 machines and 7 benches in 3D, that reports each step to NABS:
+[video](docs/hall-live.mp4), [how](tests/README.md#the-workshop-in-3d).
+
 ## Watch the cell live
 
 With Docker Compose and a WebGL 2 browser:

@@ -151,8 +151,13 @@ class Office:
 
     def build(self, sales_order, line, quantity):
         """An assembly order for a line of the customer order, or for a part of a machine on it."""
-        order = self.call("POST", "/manufacturing/assembly-orders", {
-            "id": str(uuid.uuid4()), "sales_order_id": sales_order, "line_id": line, "quantity": ea(quantity)})
+        value = {"id": str(uuid.uuid4()), "sales_order_id": sales_order, "line_id": line, "quantity": ea(quantity)}
+        for _ in range(20):  # on a busy computer the stock hears of a new customer order a moment later
+            status, order = self.ask("POST", "/manufacturing/assembly-orders", value)
+            if "sales_order_line_not_found" not in str(order):
+                break
+            time.sleep(0.5)
+        assert status in (200, 201), order
         self.made.append(order)
         return order
 

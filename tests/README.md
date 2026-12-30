@@ -77,7 +77,12 @@ is a JSON file with a list of 36 `{"client_id", "client_secret"}`. In the test t
 
 Open [`hall.oip`](hall.oip) in Open Industry Project (**Import project**) and press Play. The signal lights play one day of the full shop with
 breakdowns, 6 to 22 o'clock in 96 seconds: green makes parts, amber is set up, red has broken down, dark is free. A pallet stands for
-up to five orders that wait at 6 o'clock. [Video](../docs/hall.mp4). The hall is only a picture of the simulation; it reports nothing to NABS.
+up to five orders that wait at 6 o'clock. [Video](../docs/hall.mp4). By itself the hall reports nothing to NABS.
+
+`python3 tests/hall_live.py` connects it: NABS gets the shop as it stood yesterday evening, then the hall plays in the simulator and every change of a
+light becomes a report of that machine, with an access of its own and only the role "Workshop" (NABS 2026.12.30.11 or newer).
+[Video, side by side](../docs/hall-live.mp4). It needs `WORKSHOP_ACCESSES`, an empty test installation, Node with Playwright, and the simulator on port 5199
+(`npx vite --port 5199` in its folder, or `SIM_URL`). The day in `hall.oip` must be today: build it again with `DAY` in `hall.py`.
 
 `python3 tests/hall.py OIP_FOLDER` builds it again from `workshop.py` (needs a checkout of Open Industry Project with `npm install`, numpy and Pillow).
 

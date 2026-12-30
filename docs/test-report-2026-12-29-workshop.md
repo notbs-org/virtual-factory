@@ -391,6 +391,76 @@ so the difference is probably our test machine, and the faster figure of .8 shou
 3. **"Durchspielen":** show the days that are won beside the count, list the changed orders first, and allow more hours for several weeks in one go.
 4. **How much time an order has to spare**, and the list "Bitte prüfen" for wrong reports ([breakdowns and wrong reports](test-report-2026-12-30-troubles.md#checked-again-on-202612308)).
 
+## Checked again on 2026.12.30.11
+
+**The hall now works with NABS for real, and the role "Workshop" is right in the API. In the browser it lacks the button "Maschine steht".**
+
+[![Left: NABS shows that a turn-mill center stands. Right: its light in the hall is red.](images/hall-live.jpg)](hall-live.mp4)
+
+*[Video](hall-live.mp4) (97 seconds, a working day from 6 to 22 o'clock).* Every light of the simulated hall is read, and each change is reported at once under
+the machine's own access: 54 steps begun, 50 done, 19 orders finished, 117 times, one breakdown and its end. No report was refused; the steps and pieces in NABS are those of the shop.
+The hall and NABS were recorded in slow steps and put side by side.
+
+| | .10 | .11 |
+|---|---|---|
+| Late orders that NABS names, of 43 | 43 | 43 |
+| Called late, but in time in the shop | 5 | 5 |
+| Order board with 330 orders, until it can be seen | 1.8 to 2.1 s | 1.4 to 1.5 s |
+
+The 18 cases with the lines all pass.
+
+### A person with only the role "Workshop"
+
+A real user, invited, with a password of their own, and an API access with the same role:
+
+| | Expected | Happened |
+|---|---|---|
+| Step begun, done, and each taken back | yes | yes, also in the browser |
+| Machine stands, runs again | yes | yes in the API; **no button in the browser** |
+| Pieces finished, own working time | yes | yes |
+| Change work steps, machine groups or hours | no | 403; no button |
+| Take over a trial from "Durchspielen" | no | the button is missing; trying out works |
+| Ship, correct stock, buy, new assembly order, take pieces back | no | 403 |
+| Calculations, invoices, users, times of others | no | 403 |
+
+- **Bug, UI:** the component for a standstill shows its button only with `manufacturing.workload.write` (`src/machine-standstill.ts`, `mayWrite`), although the API and the page
+  around it accept `manufacturing.workload.report`. Admin sees 20 buttons, the workshop user none. *Done when* a user with only this role can report "Maschine steht" and "Läuft wieder".
+- The order board always tells this user "Nicht alles konnte gelesen werden: Bestellungen". It is not a fault, they just have no right to purchase orders. *Done when* what a person may not see is left out without a warning.
+- They see the value of each order and the area Vertrieb, because the role holds `sales.order.read`. The company should decide whether a machine operator sees prices.
+- A company can have at most 50 API accesses. With one for each machine that is close: 36 of them are used here.
+
+### Second shift at the grinding, tried again
+
+| | NABS late | Shop late |
+|---|---|---|
+| Today | 47 | 43 |
+| Grinding 16 instead of 8 hours a day, five weeks | 43; 17 orders earlier, 96 days in all | 31 |
+
+The dialog now does this in one go ("Montag bis Freitag", "Bis KW 4"), and page and API give the same numbers. The days won are shown and changed orders come first. The dialog starts with
+"Samstag": who overlooks that adds five Saturdays instead of a shift.
+
+### A big request while the grinding is full
+
+Written as a quotation with a calculation, not yet issued; the shop is the same simulation with the order added.
+
+| Request | Delivery | NABS alone | With "Durchspielen" | Shop |
+|---|---|---|---|---|
+| 150 shafts | 20 January | too late | in time (19 January), nobody else later | in time (13 January) |
+| 600 shafts | 27 January | too late (23 February) | too late (10 February), no other order newly late | too late (4 February) |
+| 600 shafts, second shift at the grinding | 27 January | | too late (29 January), 1 late order fewer | in time (26 January), 10 late orders fewer |
+
+NABS gives the right answer to "can we take it, and what would it need?". Two things stand in the way: a quotation that is still written is only counted with `?quotation=`, and the page
+"Durchspielen" never sends it, so the answer comes only after the quotation is out. And a person must guess which group to try.
+
+### For the Core and UI, what is left
+
+1. **The button "Maschine steht"** for the role "Workshop" (bug above).
+2. **Suggest a measure at the bottleneck.** NABS knows where the late orders wait (`waits_at`) and can try hours out in 0.05 seconds. *Done when* the workload page says, for example,
+   "Zweite Schicht beim Rundschleifen: 4 Aufträge weniger zu spät, 96 Tage gewonnen. Durchspielen?" and the button opens the trial filled in. A person decides.
+3. **Try out a quotation while it is written**: a link from the calculation to "Durchspielen" with this quotation taken along.
+4. **Time on a work step**, with setup or run. The first half is already on the main branch of the Core.
+5. **How much time an order has to spare**, and the list "Bitte prüfen" for wrong reports.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
