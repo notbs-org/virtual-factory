@@ -261,6 +261,28 @@ measurement each). So a person hardly notices the faster answer. Of about 4.3 s,
 The page still asks for the board, the tasks and the number of notifications at the same moment, and each takes as long as the others. *Done when* the three
 share one answer, or the page shows the board first. Points 1, 2, 3 and 5 of [the list for .4](#for-the-core-what-is-left) are open and unchanged: this release does not touch them.
 
+## Checked again on 2026.12.30.6
+
+**The order board is fast enough, and nothing late is missing from it.** The full shop again gives 27 of 43 late orders and 6 false alarms.
+
+| Order board with 330 orders | 2026.12.30.5 | 2026.12.30.6 |
+|---|---|---|
+| Until it can be seen, five times | 3.6 to 4.4 s | **solved:** 2.0 to 2.3 s |
+| Late orders that are not on the board | 6 of 33 | **solved:** none, all 33 are there and at risk |
+| Pieces booked while the board is being read, board asked again at once (8 times) | – | always the new number |
+| The assistant button: "oder fragen" is read as "Assistent fragen" | open | **still open:** the text is only hidden from screen readers. Someone who says "oder fragen" to voice control does not reach it. *Done when* the name begins with the visible words |
+
+All 18 cases with the lines ran without a deviation.
+
+### For the Core, what is left
+
+1. **Dates that know the queue**: 16 of 43 late orders are still missed. This is the only big point left for the dates.
+2. **Time on a work step**, and **a right only for reporting**.
+3. ["Stands since" for one machine, a question before finishing pieces while steps are open, and a list "Bitte prüfen"](test-report-2026-12-30-troubles.md#for-the-core).
+4. Small: the name of the assistant button.
+
+Not tested: the mail with a customer's own order number, and the process bar of a finished order.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
