@@ -103,6 +103,8 @@ Most important first. Points 1 and 4 of the [workshop report](test-report-2026-1
 5. **The foreman can correct the time of others**, with its own right. The entry keeps the old value and who changed it, as taking back pieces does.
 6. **Error against the contract:** hours `2.50` match the pattern of `WorkHours`, `^\d{1,6}(\.\d{1,2})?$`, but are refused with 422 "Invalid request body".
 
+2026.12.30.2 did not change Manufacturing or working time, so this test was not repeated on it.
+
 ## Not tested
 
 Mistakes in the browser, forgotten running clocks, scrap, part of the pieces reported twice, and the wrong material taken.

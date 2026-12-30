@@ -154,8 +154,6 @@ are the ones that count now**: "begun" removes 16 of the 22 false alarms, and th
 Manufacturing did not change. The full shop gives the same numbers: 27 of 43 late orders named, 22 false alarms, 6 once begun steps are
 corrected. The single questions have the same answers. New is what the board "Auftragsdurchlauf" makes of the shop:
 
-![The board: 210 orders in production stand under Beschaffung](images/order-flow-board.png)
-
 - **"0 gefährdet", while the workload names 37 orders as "Wird zu spät".** The board only looks at the day the components are there
   plus the assembly time (`stage.rs`), not at the work steps. Two pages of the same company contradict each other.
   *Done when* an order that is late in the workload is "gefährdet" on the board.
@@ -164,6 +162,20 @@ corrected. The single questions have the same answers. New is what the board "Au
 - **"Teile bereit 1/2" on an order for 30 hoods with none finished.** The finished article and its raw part count as two parts. The new count
   in pieces shows only for orders without open components, such as "300/300". *Done when* it says "0/30".
 - **Only the newest 300 orders are on the board.** It says so, but the oldest are the most urgent. *Better:* the open orders by delivery date.
+
+## Checked again on 2026.12.30.2
+
+Only the order board and some forms changed. The full shop again gives 27 of 43 late orders, 22 false alarms and 6 with begun steps corrected; the single
+questions have the same answers.
+
+![The board of 2026.12.30.2: open orders by delivery date, pieces counted, orders in production still under Beschaffung](images/order-flow-board.png)
+
+| Order board | 2026.12.30.1 | 2026.12.30.2 |
+|---|---|---|
+| Which 300 orders | the newest | **solved:** the open ones, by delivery date, and it says so |
+| 30 hoods, none finished | "1/2" | **solved:** "0/30" |
+| At risk, while the workload names 37 as too late | 0 | **open:** 2 |
+| Orders in production | under "Beschaffung" (210) | **open:** under "Beschaffung" (168 of the 300 shown) |
 
 ## Run it again
 
