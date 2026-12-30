@@ -1,0 +1,332 @@
+"""The workshop itself: 29 machines and 7 benches that never stop. It knows nothing of NABS.
+
+`advance` works minute by minute and returns what happened. All that the shop knows is in `state`, plain JSON: saved and
+loaded again, it goes on with the same minute. Chance depends only on what it is asked for, not on when, so the same work
+gives the same result after a restart.
+"""
+import datetime
+import math
+import random
+import uuid
+
+from tests.workshop import DAY, GROUPS, PARTS, SHIFT_START, later, working
+
+SPACE = uuid.UUID("5f0c8f3e-7c57-4c0c-9c0e-2f5a1a3d7b10")
+MINUTE = datetime.timedelta(minutes=1)
+SCRAP, REWORK = 0.004, 0.006  # of the pieces, in each step
+BETWEEN_BREAKDOWNS, REPAIR = 150 * 60, 180  # minutes
+CAUSES = ("Werkzeugbruch", "Spindel", "Steuerung", "Hydraulik", "Kühlmittel", "Späneförderer")
+ATTENDED = 1 / 3  # of its running time a machine needs a person; a bench and every setup need one all the time
+TRUCK = 14  # o'clock
+
+
+def name_id(*names):
+    """The same names always give the same ID, so a repeated report is the same report."""
+    return str(uuid.uuid5(SPACE, "/".join(map(str, names))))
+
+
+def text(moment):
+    return moment.isoformat(timespec="minutes")
+
+
+def moment(value):
+    return datetime.datetime.fromisoformat(value)
+
+
+def new(began, busy=1.0, seed=7):
+    """An empty shop at this moment."""
+    machines = [{"id": name_id("machine", group, n), "name": f"{group} {n + 1}", "group": group, "status": "free",
+                 "since": text(began), "work": None, "down": None, "minutes": {"setup": 0, "run": 0, "down": 0, "open": 0}}
+                for group, (count, _, _) in GROUPS.items() for n in range(count)]
+    return {"now": text(began), "seed": seed, "busy": busy, "machines": machines, "jobs": {}, "deliveries": {},
+            "hours": {group: {"week": [facts[1]] * 5 + [0, 0], "exceptions": []} for group, facts in GROUPS.items()},
+            "totals": {"orders": 0, "finished": 0, "shipped": 0, "in_time": 0, "pieces": 0, "scrap": 0, "rework": 0,
+                       "person_minutes": 0}}
+
+
+class Shop:
+    def __init__(self, state):
+        self.state, self.events = state, []
+        self.now = moment(state["now"])
+
+    def chance(self, *what):
+        return random.Random("/".join(map(str, (self.state["seed"], *what))))
+
+    def happens(self, kind, **facts):
+        self.events.append({"kind": kind, "at": text(self.now), **facts})
+
+    def advance(self, until):
+        """Work until this minute; what happened."""
+        self.events = []
+        while self.now + MINUTE <= until:
+            self.minute()
+            self.now += MINUTE
+            self.state["now"] = text(self.now)
+        return self.events
+
+    # ---- hours ----
+
+    def shift(self):
+        """The working day this minute belongs to, and its minutes since the shift began. Night belongs to the day before."""
+        since = self.now - datetime.timedelta(hours=SHIFT_START)
+        return since.date(), since.hour * 60 + since.minute
+
+    def hours(self, group, day):
+        """Hours of one machine on this day, as NABS plans them."""
+        plan = self.state["hours"][group]
+        usual, special = plan["week"][day.weekday()], None
+        for one in plan["exceptions"]:
+            if one["from"] <= str(day) <= one["through"] and (usual or one["only_closed"]):
+                special = one["hours"]
+        return usual if special is None else special
+
+    # ---- a minute ----
+
+    def minute(self):
+        day, since = self.shift()
+        if since == 0 or not hasattr(self, "open"):
+            self.open = {group: self.hours(group, day) * 60 for group in GROUPS}
+        if since == 0:
+            self.morning(day)
+        self.customers(day, since)
+        if self.now.hour == TRUCK and self.now.minute == 0 and working(self.now.date()):
+            self.ship()
+        for purchase, one in list(self.state["deliveries"].items()):
+            if one["due"] <= text(self.now) and not one["here"]:
+                one["here"] = True
+                self.happens("delivered", purchase=purchase)
+        self.queues = None
+        for machine in self.state["machines"]:
+            self.work(machine, since < self.open[machine["group"]])
+
+    def customers(self, day, since):
+        """Customers order from 8 to 16 o'clock."""
+        if not working(day) or not 120 <= since < 600:
+            return
+        if getattr(self, "asked", None) != day:
+            self.asked, self.calls = day, {}
+            for sku, facts in PARTS.items():
+                dice = self.chance("customers", day, sku)
+                wanted = facts[1] * self.state["busy"] / 5
+                for n in range(int(wanted) + (dice.random() < wanted % 1)):
+                    self.calls.setdefault(dice.randrange(120, 600), []).append((sku, n))
+        for sku, n in self.calls.get(since, ()):
+            self.order(sku, day, n)
+
+    def order(self, sku, day, n):
+        _, _, least, most, price, operations = PARTS[sku]
+        dice, step = self.chance("order", day, sku, n), 50 if most >= 500 else 10 if most >= 50 else 1
+        quantity = max(least, round(dice.triangular(least, most, least + (most - least) / 3) / step) * step)
+        needed = sum(own[1] if len(own) == 2 else -(-(own[1] + own[2] * quantity) // (GROUPS[own[0]][1] * 60)) + 1
+                     for own in operations)
+        self.state["totals"]["orders"] += 1
+        self.happens("ordered", key=name_id("order", day, sku, n), sku=sku, quantity=quantity, price=f"{price:g}",
+                     due=str(later(day, int(needed) + dice.randint(3, 11))))
+
+    def morning(self, day):
+        for job in self.state["jobs"].values():
+            if job["status"] == "outside" and job["back"] <= str(day):
+                self.done(job, None)
+        if working(day):
+            self.happens("reorder", day=str(day))
+
+    def ship(self):
+        for job in self.state["jobs"].values():
+            if job["status"] == "ready":
+                job["status"], job["shipped"] = "shipped", text(self.now)
+                self.state["totals"]["shipped"] += 1
+                self.state["totals"]["in_time"] += str(self.now.date()) <= job["due"]
+                self.happens("shipped", job=job["id"], quantity=job["finished"])
+
+    # ---- jobs ----
+
+    def step(self, job):
+        """The step a job stands at."""
+        return next((own for own in job["steps"] if not own["done"]), None)
+
+    def ready(self, job):
+        """Bring a job to its next step."""
+        own = self.step(job)
+        if not own:
+            if job["finished"] >= job["quantity"]:
+                job["status"], job["since"] = "ready", text(self.now)
+                self.state["totals"]["finished"] += 1
+            else:  # scrap: the missing pieces are made again, once the office has written the steps for them
+                job["status"], job["since"] = "again", text(self.now)
+                self.happens("again", job=job["id"], quantity=job["quantity"] - job["finished"], batch=job["batch"] + 1)
+        elif own.get("days"):
+            late = self.chance("outside", own["id"]).choices((0, 1, 3), (85, 10, 5))[0]
+            job["status"], job["since"] = "outside", text(self.now)
+            job["back"] = str(later(self.shift()[0], own["days"] + late))
+            own["begun"] = True
+            self.happens("begun", job=job["id"], step=own["id"], machine=None)
+        else:
+            job["status"], job["since"] = "waiting", text(self.now)
+
+    def material(self, job):
+        """All its raw parts are here."""
+        if job["status"] == "material":
+            self.ready(job)
+
+    def queue(self, group):
+        """What waits in front of a group, in the order of NABS: a step a person put on a day, then what is due first."""
+        if self.queues is None:
+            self.queues, today = {}, str(self.shift()[0])
+            for job in self.state["jobs"].values():
+                own = self.step(job) if job["status"] == "waiting" else None
+                if own and (not own.get("start") or own["start"] <= today):
+                    self.queues.setdefault(own["group"], []).append((not own.get("start"), job["due"], job["number"], job["id"]))
+            for waiting in self.queues.values():
+                waiting.sort()
+        return self.queues.get(group, [])
+
+    # ---- machines ----
+
+    def work(self, machine, is_open):
+        own, down = machine["work"], machine["down"]
+        if not is_open:
+            if machine["status"] not in ("closed", "down"):
+                self.phase_ends(machine, "Schichtende")
+                self.now_is(machine, "closed")
+            return
+        machine["minutes"]["open"] += 1
+        if down:
+            down["left"] -= 1
+            machine["minutes"]["down"] += 1
+            if down["left"] > 0:
+                return
+            self.happens("runs", machine=machine["id"], group=machine["group"], standstill=down["id"], since=down["since"])
+            machine["down"] = None
+        if not own:
+            waiting = self.queue(machine["group"])
+            if not waiting:
+                if machine["status"] != "free":
+                    self.now_is(machine, "free")
+                return
+            own = self.begin(machine, self.state["jobs"][waiting.pop(0)[-1]])
+        if own["fails"] is not None and own["spent"] >= own["fails"]:
+            return self.fail(machine)
+        status = "setup" if own["setup_left"] > 0 else "run"
+        if status != machine["status"]:
+            if machine["status"] in ("setup", "run"):
+                self.phase_ends(machine, None)
+            elif own["spent"]:
+                self.happens("resumed", machine=machine["id"], job=own["job"], step=own["step"])
+            self.now_is(machine, status)
+        machine["minutes"][status] += 1
+        own["spent"] += 1
+        own["phase"] += 1
+        if status == "setup":
+            own["setup_left"] -= 1
+        else:
+            self.make(machine, own)
+
+    def now_is(self, machine, status):
+        machine["status"], machine["since"] = status, text(self.now)
+
+    def begin(self, machine, job):
+        own, dice = self.step(job), self.chance("work", self.step(job)["id"])
+        pieces = max(1, min(own.get("pieces") or job["moving"], job["quantity"]))
+        setup = max(1, round(own["setup"] * dice.lognormvariate(0, 0.25)))
+        piece = max(0.01, own["piece"]) * max(0.8, dice.gauss(1.03, 0.08))
+        fails = dice.expovariate(1 / BETWEEN_BREAKDOWNS) if GROUPS[machine["group"]][2] else math.inf
+        machine["work"] = {"job": job["id"], "step": own["id"], "pieces": pieces, "good": 0, "scrap": 0, "rework": 0,
+                           "setup_left": setup, "piece": piece, "ready": 0.0, "spent": 0, "phase": 0,
+                           "fails": int(fails) if fails < setup + piece * pieces else None}
+        job["status"], job["since"], job["machine"] = "working", text(self.now), machine["id"]
+        if not own["begun"]:
+            own["begun"] = True
+            self.happens("begun", job=job["id"], step=own["id"], machine=machine["id"])
+        return machine["work"]
+
+    def make(self, machine, own):
+        """One minute of making parts. Each piece may turn out as scrap, or need its time again."""
+        own["ready"] += 1 / own["piece"]
+        while own["ready"] >= 1 and own["good"] + own["scrap"] < own["pieces"]:
+            own["ready"] -= 1
+            luck = self.chance("piece", own["step"], own["good"] + own["scrap"], own["rework"]).random()
+            if luck < SCRAP and own["pieces"] > 1:
+                own["scrap"] += 1
+            elif luck < SCRAP + REWORK:
+                own["rework"] += 1
+                own["ready"] -= 1
+                self.state["totals"]["rework"] += 1
+            else:
+                own["good"] += 1
+        if own["good"] + own["scrap"] >= own["pieces"]:
+            self.phase_ends(machine, None)
+            job = self.state["jobs"][own["job"]]
+            machine["work"] = None
+            self.now_is(machine, "free")
+            self.done(job, own)
+
+    def phase_ends(self, machine, why):
+        """The time since the last report belongs to setup or to run; a reason means that the work is interrupted."""
+        own = machine["work"]
+        if not own:
+            return
+        if own["phase"]:
+            self.happens("time", job=own["job"], step=own["step"], machine=machine["id"], phase=machine["status"],
+                         minutes=own["phase"], day=str(self.shift()[0]))
+            alone = machine["status"] == "run" and GROUPS[machine["group"]][2]
+            self.state["totals"]["person_minutes"] += own["phase"] * (ATTENDED if alone else 1)
+            step = next(one for one in self.state["jobs"][own["job"]]["steps"] if one["id"] == own["step"])
+            step["took"][machine["status"]] += own["phase"]
+            own["phase"] = 0
+        if why:
+            self.happens("interrupted", machine=machine["id"], job=own["job"], step=own["step"], reason=why)
+            self.hand_over(own)
+
+    def hand_over(self, own):
+        """Finished pieces of the last step are reported at the end of a shift, not only when all are made."""
+        job = self.state["jobs"][own["job"]]
+        if job["steps"][-1]["id"] == own["step"] and own["good"] > own.get("handed", 0):
+            self.finish(job, own["good"] - own.get("handed", 0))
+            own["handed"] = own["good"]
+
+    def finish(self, job, pieces):
+        pieces = min(pieces, job["quantity"] - job["finished"])
+        if pieces > 0:
+            job["finished"] += pieces
+            self.state["totals"]["pieces"] += pieces
+            self.happens("pieces", job=job["id"], quantity=pieces)
+
+    def fail(self, machine):
+        own = machine["work"]
+        dice = self.chance("repair", own["step"])
+        self.phase_ends(machine, "Störung")
+        own["fails"] = None
+        machine["down"] = {"id": name_id("standstill", own["step"]), "since": text(self.now), "reason": dice.choice(CAUSES),
+                           "left": max(5, round(REPAIR * dice.lognormvariate(0, 1)))}
+        self.now_is(machine, "down")
+        self.happens("stands", machine=machine["id"], group=machine["group"], standstill=machine["down"]["id"],
+                     reason=machine["down"]["reason"], minutes=machine["down"]["left"])
+
+    def done(self, job, own):
+        """A step is done; `own` is the work of a machine, None for work outside."""
+        step = self.step(job)
+        step["done"] = True
+        if own:
+            job["moving"] = own["good"]
+            step["good"], step["scrap"], step["rework"] = own["good"], own["scrap"], own["rework"]
+            self.hand_over(own)
+            if own["scrap"]:
+                job["scrap"] += own["scrap"]
+                self.state["totals"]["scrap"] += own["scrap"]
+                self.happens("scrap", job=job["id"], step=step["id"], quantity=own["scrap"])
+        elif job["steps"][-1] is step:
+            self.finish(job, job["moving"])
+        job["machine"] = None
+        self.happens("done", job=job["id"], step=step["id"], machine=own and next(
+            machine["id"] for machine in self.state["machines"] if machine["group"] == step["group"]))
+        self.ready(job)
+
+    # ---- for people ----
+
+    def left(self, machine):
+        """Minutes of work until the machine is done with its job, without closing time."""
+        own = machine["work"]
+        if not own:
+            return 0
+        pieces = own["pieces"] - own["good"] - own["scrap"]
+        return round(own["setup_left"] + max(0, pieces - own["ready"]) * own["piece"] + (machine["down"] or {"left": 0})["left"])
