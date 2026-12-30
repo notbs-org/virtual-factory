@@ -1,0 +1,108 @@
+# Test report, 30 December 2026: breakdowns and wrong reports
+
+NABS 2026.12.30.1, throwaway installation, synthetic data only. Nothing in NABS was changed. The shop is the
+[job shop with 29 machines](test-report-2026-12-29-workshop.md), full, with troubles:
+`python3 tests/workshop.py run 1.75 troubles`.
+
+## In short
+
+- **NABS refuses what is impossible** (more pieces than ordered, more than 24 hours a day): 14 of 52 wrong reports.
+- **It accepts the other 38 without a word.** Simple rules on the data it has today would point at 24 of them; with time that names its step, at **35 of 38**.
+- **Everything can be put right.** After the corrections NABS knew the truth again for all 330 orders.
+- But only the person who made a wrong time entry can correct it, and nothing shows that it was changed.
+- **A breakdown cannot be reported.** Shorter hours for a machine group even add work at the weekend.
+
+## Breakdowns
+
+A machine breaks down after 150 hours of work on average and stands for about 3 hours, sometimes a day or more. These are our assumptions. We found
+only single case studies, such as [120 hours and 10 hours](https://jurnal.polinema.ac.id/index.php/j-meeg/article/download/8273/5137/37793)
+for one CNC machine. One milling machine also stands for a week.
+
+| | Without | With breakdowns |
+|---|---|---|
+| Machines standing in three weeks | – | 144 h |
+| Orders finished | 130 | 127 |
+| Open orders that will be late | 43 | **47** |
+| … NABS says late | 27 | 30 |
+| In time, but NABS says late | 22 | 18 |
+
+### What NABS can do when a machine stands
+
+| Try | Result |
+|---|---|
+| Report "machine stands" as working time | 422: time belongs to an order, an assembly order, an own assembly or a service case |
+| The person at the machine enters other hours for the group | 403: needs the right for the settings |
+| The only boring mill, 0 h for a week | week 1 goes from 163 to 271 %, **but not one more order is late** |
+| All 5 CNC lathes, 0 h for a week | week 1 goes from 96 to 239 %, 6 more orders are late |
+| One of 5 lathes stands: 12 instead of 15 h, Wednesday to Tuesday | **one order less is late** |
+
+**The last line is an error to fall into.** Other hours count for every day from first to last, **also for Saturday and Sunday**, on which the group does not
+work. So the breakdown added 2 × 12 hours for each lathe, and NABS plans turning until Sunday, 3 January. Our own test had made the same mistake for
+the milling machine; it now enters each working day on its own.
+
+## Wrong reports
+
+52 mistakes in 1,566 time reports and the steps and pieces of 330 orders. Kinds and numbers are our choice; we found no study on how often they happen.
+"To be noticed" counts the accepted mistakes that a simple rule finds, on what NABS holds today and if each time entry named its work step.
+
+| Wrong report | Made | Refused | To be noticed today | With time per step |
+|---|---|---|---|---|
+| Time, one digit too many (90 → 900 min) | 6 | 5 | 0 | 1 |
+| Time in hours instead of minutes (120 → 2 min) | 6 | – | 1 | 3 |
+| Time on the order of a neighbour | 6 | – | 4 | 6 |
+| Time reported twice | 6 | 1 | 5 | 5 |
+| Finished step not reported | 6 | – | **0** | **6** |
+| Step reported on the wrong order | 6 | – | 6 | 6 |
+| Pieces, one digit too many | 4 | 4 | – | – |
+| Pieces, one digit too few | 4 | – | 4 | 4 |
+| All pieces reported twice | 4 | 4 | – | – |
+| Pieces of an order still being made | 4 | **–** | 4 | 4 |
+| **Together** | **52** | **14** | **24 of 38** | **35 of 38** |
+
+The rules, and how often they were wrong:
+
+| Rule | Orders | Without a mistake |
+|---|---|---|
+| A step is done before an earlier one | 3 | 0 |
+| Pieces are finished, steps are not | 4 | 0 |
+| All steps are finished, pieces are not | 8 | 0 |
+| The same time twice: person, day, order, minutes and note | 5 | 0 |
+| Less than half the planned time on the finished steps | 7 | 0 |
+| *With time per step:* less than half the planned time | 14 | 0 |
+| *With time per step:* more than 1.5 times the planned time | 5 | 0 |
+| *With time per step:* all the time is used, the step is not finished | 11 | 5 |
+
+The real times scatter only by about 8 % here. In a real shop these rules would be wrong more often.
+
+**The worst one:** pieces of an order that is still being made are accepted. The finished goods are in stock and can be shipped, and
+the order has no open hours any more in the workload.
+
+### Correcting
+
+| | |
+|---|---|
+| Step reported wrongly | taken back, 200 |
+| Pieces reported wrongly | taken back with a reason; who, when and why stay visible |
+| Time, by the person who entered it | 200, also with another order. **The old value is gone**, an entry with 0 minutes is deleted without a trace |
+| Time, by the foreman or a colleague | **404** |
+| Time on an order that is completed, or on a day more than a year ago | accepted |
+| Time in the future | 422 with a clear text |
+
+## For the Core
+
+Most important first. Points 1 and 4 of the [workshop report](test-report-2026-12-29-workshop.md#for-the-core), "begun" and time on a work step, help here, too.
+
+1. **Other hours only on days on which the group works**, or say plainly that they also count at the weekend.
+   *Done when* 12 instead of 15 hours from Wednesday to Tuesday never makes an order earlier.
+2. **"Stands since" for one machine**, by the person at the machine, ended the same way, with a reason. NABS takes one machine out of the
+   group's hours until then. The hours a machine stood are then known without another form.
+   See also [point 6](test-report-2026-12-29-bottleneck.md#6-a-breakdown-can-only-be-entered-as-other-hours-for-whole-days).
+3. **Ask before finishing pieces while steps are open**: "Schleifen and Messen are not done yet. Finish anyway?" A question, not a ban.
+4. **A short list "Bitte prüfen"** for the foreman, with the first five rules above. They need no new data. No blocking and no approval.
+   *Done when* `run 1.75 troubles` lists the 24 mistakes.
+5. **The foreman can correct the time of others**, with its own right. The entry keeps the old value and who changed it, as taking back pieces does.
+6. **Error against the contract:** hours `2.50` match the pattern of `WorkHours`, `^\d{1,6}(\.\d{1,2})?$`, but are refused with 422 "Invalid request body".
+
+## Not tested
+
+Mistakes in the browser, forgotten running clocks, scrap, part of the pieces reported twice, and the wrong material taken.

@@ -3,10 +3,12 @@
     python3 tests/workshop.py plan      the machines, orders and dates, without NABS
     python3 tests/workshop.py run       the same in NABS: groups, orders, work steps, times and finished pieces
     python3 tests/workshop.py run 1.5   with half as many orders again
+    python3 tests/workshop.py run 1.5 troubles   machines also break down, and people report wrongly
 
 The shop has worked for three weeks. Each operation has a setup time once per batch and a time per piece; the real
 times scatter, and one milling machine is broken. Everything up to today is reported to NABS. Then the
 simulation goes on, one operation after the other on each machine, and its dates are compared with those of NABS.
+With `troubles`, wrong reports are looked for in what NABS holds and then corrected; at the end NABS must know the truth.
 `run` can be repeated in one installation, but the orders add up. Where the times come from: docs/test-report-2026-12-29-workshop.md.
 """
 
@@ -74,7 +76,10 @@ PARTS = {
                    ("Rundschleifen", 60, 35), ("Messen", 45, 15)]),
 }
 
-Slice = collections.namedtuple("Slice", "day minutes kind")  # kind: setup or run
+# Troubles, our assumptions: hours a machine works between two breakdowns, and the usual and spread of the repair.
+BETWEEN_BREAKDOWNS, REPAIR, REPAIR_SPREAD = 150, 180, 1.0
+
+Slice = collections.namedtuple("Slice", "day minutes kind")  # kind: setup, run or down
 
 
 def working(day):
@@ -112,8 +117,9 @@ class Order:
 class Workshop:
     """Orders wait in front of a group; a free machine takes the one that is due first."""
 
-    def __init__(self, today, busy=1.0, seed=7):
+    def __init__(self, today, busy=1.0, troubles=False, seed=7):
         self.today, self.random = today, random.Random(seed)
+        self.fate = random.Random(seed) if troubles else None  # of its own, so that the orders stay the same
         self.broken = ("Fräsen 3-Achs", 4)  # the fifth machine
         self.broken_days = {today + n * DAY for n in range(-1, 8)}
         self.orders = sorted((self.order(sku, today - weeks * 7 * DAY) for weeks in (3, 2, 1)
@@ -136,6 +142,19 @@ class Workshop:
         if not working(day) or (machine == self.broken and day in self.broken_days):
             return 0
         return GROUPS[machine[0]][1]
+
+    def breakdown(self, machine, parts):
+        """The work of one operation, perhaps with a breakdown in the middle of it."""
+        minutes = sum(part[1] for part in parts)
+        if not self.fate or not GROUPS[machine[0]][2] or self.fate.expovariate(1 / BETWEEN_BREAKDOWNS) > minutes / 60:
+            return parts
+        at, parts = self.fate.uniform(0, minutes), list(parts)
+        for n, (kind, own) in enumerate(parts):
+            if at <= own:
+                repair = REPAIR * self.fate.lognormvariate(0, REPAIR_SPREAD)
+                return parts[:n] + [(kind, at), ("down", repair), (kind, own - at)] + parts[n + 1:]
+            at -= own
+        return parts
 
     def occupy(self, machine, moment, parts):
         """Work the minutes of `parts` off from this moment on, over nights and weekends; the slices and the end."""
@@ -184,9 +203,9 @@ class Workshop:
                 _, _, order, index = heapq.heappop(waiting[name])
                 own = order.operations[index]
                 own.start, own.machine = now, machine
-                own.slices, own.end = self.occupy(machine, now, [
+                own.slices, own.end = self.occupy(machine, now, self.breakdown(machine, [
                     ("setup", own.setup * self.random.lognormvariate(0, 0.25)),
-                    ("run", own.piece * order.quantity * max(0.8, self.random.gauss(1.03, 0.08)))])
+                    ("run", own.piece * order.quantity * max(0.8, self.random.gauss(1.03, 0.08)))]))
                 heapq.heappush(events, (own.end, next(count), order, index + 1))
                 heapq.heappush(events, (own.end, next(count), machine, None))
 
@@ -194,7 +213,7 @@ class Workshop:
         return own.end.date() < self.today
 
     def past(self, own):
-        return [part for part in own.slices if part.day < self.today]
+        return [part for part in own.slices if part.day < self.today and part.kind != "down"]
 
     def tell(self):
         machines = sum(facts[0] for facts in GROUPS.values() if facts[2])
@@ -207,6 +226,10 @@ class Workshop:
             total = sum(part.minutes for part in parts) / 60
             setup = sum(part.minutes for part in parts if part.kind == "setup") / 60
             print(f"{name:22}{count:9}{a_day:7}{total / (count * a_day * 10):7.0%}{setup / total if total else 0:8.0%}")
+        downs = [part.minutes / 60 for order in self.orders for own in order.operations for part in own.slices
+                 if part.kind == "down" and part.day < self.today]
+        if self.fate:
+            print(f"\nbreakdowns until today: {sum(downs):.0f} hours of machines standing")
         ended = [order for order in self.orders if order.end.date() < self.today]
         late = [order for order in self.orders if order.end.date() >= order.due]
         print(f"\n{len(ended)} orders are finished; {len(late)} are not ready the day before delivery")
@@ -236,6 +259,8 @@ class Clerk:
                                                      "OFFICE_CLIENT_SECRET": access["client_secret"]})
                        for machine, access in zip(machines, accesses)}
         self.refused = collections.Counter()
+        self.held_back = set()  # what a wrong report takes the place of
+        self.guilty = set()  # orders with a mistake
 
     def each(self, do, items):
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
@@ -251,8 +276,9 @@ class Clerk:
         name = self.shop.broken[0]
         count, a_day, _ = GROUPS[name]
         new[list(GROUPS).index(name)]["exceptions"] = [{
-            "from": str(self.shop.today), "through": str(max(self.shop.broken_days)),
-            "hours": f"{a_day * (count - 1) / count:g}", "reason": "1 von 5 Maschinen steht, Spindelschaden"}]
+            "from": str(day), "through": str(day),  # day by day: in a longer time the hours would count at the weekend, too
+            "hours": f"{a_day * (count - 1) / count:g}", "reason": "1 von 5 Maschinen steht, Spindelschaden"}
+            for day in sorted(self.shop.broken_days) if day >= self.shop.today and working(day)]
         self.office.call("PUT", "/manufacturing/machine-groups", {
             "expected_revision": now["revision"], "gap_days": GAP_DAYS, "groups": kept + new})
 
@@ -268,6 +294,22 @@ class Clerk:
                 self.office.call("POST", f"/manufacturing/boms/{sku}/draft/release", {"expected_version": 1})
             self.office.add(blank, needed[sku])
 
+    def time(self, order, own, day, minutes, kind="run"):
+        """Reports working time on the assembly order; the entry, and what NABS says."""
+        entry = str(uuid.uuid4())
+        return entry, self.people.get(own.machine, self.office).ask("POST", "/workspace/working-time", {
+            "id": entry, "day": str(day), "minutes": minutes,
+            "subject": {"kind": "assembly_order", "id": order.assembly["id"]},
+            "note": f"{own.where} {own.machine[1] + 1} · {'Rüsten' if kind == 'setup' else 'Fertigen'}"})
+
+    def tick(self, order, own, done=True):
+        return self.office.ask("PUT", f"/manufacturing/workload/orders/{order.sales}/steps/{own.id}/done", {"done": done})
+
+    def finish(self, order, pieces):
+        command = str(uuid.uuid4())
+        return command, self.office.ask("POST", f"/manufacturing/assembly-orders/{order.assembly['id']}/completions", {
+            "command_id": command, "quantity": {"value": str(pieces), "unit": "EA"}})
+
     def sell(self, order):
         sales = self.office.sell(order.sku, order.quantity, f"{PARTS[order.sku][4]:g}", order.due)
         order.sales, order.number = sales["id"], sales.get("order_number") or sales["id"]
@@ -282,18 +324,15 @@ class Clerk:
         """Setup and run as working time on the assembly order, finished steps, and at the end the pieces."""
         for own in order.operations:
             for part in self.shop.past(own):
-                if not (minutes := round(part.minutes)):
-                    continue
-                status, answer = self.people.get(own.machine, self.office).ask("POST", "/workspace/working-time", {
-                    "id": str(uuid.uuid4()), "day": str(part.day), "minutes": minutes,
-                    "subject": {"kind": "assembly_order", "id": order.assembly["id"]},
-                    "note": f"{own.where} {own.machine[1] + 1} · {'Rüsten' if part.kind == 'setup' else 'Fertigen'}"})
-                self.refused[status if status == 201 else (status, str(answer)[:200])] += 1
-            if self.shop.done(own):
-                self.office.call("PUT", f"/manufacturing/workload/orders/{order.sales}/steps/{own.id}/done", {"done": True})
-        if order.end.date() < self.shop.today:
-            self.office.call("POST", f"/manufacturing/assembly-orders/{order.assembly['id']}/completions", {
-                "command_id": str(uuid.uuid4()), "quantity": {"value": str(order.quantity), "unit": "EA"}})
+                if round(part.minutes) and (own, part) not in self.held_back:
+                    _, (status, answer) = self.time(order, own, part.day, round(part.minutes), part.kind)
+                    self.refused[status if status == 201 else (status, str(answer)[:200])] += 1
+            if self.shop.done(own) and own not in self.held_back:
+                status, answer = self.tick(order, own)
+                assert status == 200, answer
+        if order.end.date() < self.shop.today and order not in self.held_back:
+            _, (status, answer) = self.finish(order, order.quantity)
+            assert status == 201, answer
 
     def compare(self):
         """The dates of NABS beside those of a shop where a machine does one thing after the other."""
@@ -329,24 +368,198 @@ class Clerk:
         for answer, count in self.refused.items():
             print(f"{count:4} time reports answered {answer}")
 
+    # ---- wrong reports ----
+
+    def mistakes(self):
+        """(what, how it is reported, how it is corrected), spread over the shop. Each is made once per few dozen reports."""
+        dice, shop, found = random.Random(11), self.shop, []
+        ended = [order for order in shop.orders if order.end.date() < shop.today]
+        is_open = [order for order in shop.orders if order not in ended]
+        worked = [(order, own, part) for order in shop.orders for own in order.operations if shop.done(own)
+                  for part in shop.past(own) if part.kind == "run" and 10 <= part.minutes]
+        dice.shuffle(worked), dice.shuffle(ended), dice.shuffle(is_open)
+        ticked = [(order, own) for order in is_open for own in order.operations if shop.done(own)]
+        later_on = [(order, own) for order in is_open for own in order.operations if not own.outside and not shop.done(own)]
+
+        def correct(own, entry, **change):
+            return self.people.get(own.machine, self.office).ask("POST", f"/workspace/working-time/{entry}/correct", change)
+
+        def add(what, order, hold, do, undo, again=None):
+            """`hold` is what is not reported rightly: (operation, slice), an operation or an order."""
+            self.held_back |= set(hold)
+            missing = {one[0] if isinstance(one, tuple) else one for one in hold}
+            orders = {order} | {one for one in shop.orders if one in missing or missing & set(one.operations)}
+            self.guilty |= orders
+            found.append({"what": what, "orders": orders, "do": do, "undo": undo, "again": again})
+
+        def wrong_time(what, minutes_of, elsewhere=False, twice=False):
+            for _ in range(6):
+                order, own, part = worked.pop()
+                target = dice.choice([one for one in is_open if one is not order]) if elsewhere else order
+                right = round(part.minutes)
+                add(what, target, () if twice else [(own, part)],
+                    lambda o=target, w=own, p=part, m=minutes_of(right): self.time(o, w, p.day, m),
+                    lambda entry, o=order, w=own, m=right: correct(w, entry, minutes=0) if twice else correct(
+                        w, entry, minutes=m, subject={"kind": "assembly_order", "id": o.assembly["id"]}),
+                    lambda o=order, w=own, p=part, m=right: self.time(o, w, p.day, m)[1])
+
+        wrong_time("time, one digit too many", lambda minutes: minutes * 10)
+        wrong_time("time in hours instead of minutes", lambda minutes: max(1, round(minutes / 60)))
+        wrong_time("time on the order of a neighbour", lambda minutes: minutes, elsewhere=True)
+        wrong_time("time reported twice", lambda minutes: minutes, twice=True)
+        for _ in range(6):
+            order, own = ticked.pop()
+            add("finished step not reported", order, [own], lambda: (None, (0, "nobody asks")),
+                lambda _, o=order, w=own: self.tick(o, w))
+        for _ in range(6):
+            order, own = ticked.pop()
+            other, wrong = next((o, w) for o, w in later_on if o is not order and w.where == own.where) if any(
+                o is not order and w.where == own.where for o, w in later_on) else later_on[0]
+            later_on.remove((other, wrong))
+            add("step reported on the wrong order", other, [own], lambda o=other, w=wrong: (None, self.tick(o, w)),
+                lambda _, o=order, w=own, x=other, y=wrong: max(self.tick(x, y, False), self.tick(o, w), key=lambda a: a[0]))
+
+        def take_back(order, command, pieces):
+            return self.office.ask("POST", f"/manufacturing/assembly-orders/{order.assembly['id']}/take-backs", {
+                "command_id": str(uuid.uuid4()), "completion_id": command, "reason": "Falsch gemeldet",
+                "quantity": {"value": str(pieces), "unit": "EA"}})
+
+        for _ in range(4):
+            order = ended.pop()
+            add("pieces, one digit too many", order, [order], lambda o=order: self.finish(o, o.quantity * 10),
+                lambda _, o=order: self.finish(o, o.quantity)[1])
+            order = next(one for one in ended if one.quantity >= 10)
+            ended.remove(order)
+            add("pieces, one digit too few", order, [order], lambda o=order: self.finish(o, o.quantity // 10),
+                lambda _, o=order: self.finish(o, o.quantity - o.quantity // 10)[1])
+            order = ended.pop()
+            add("pieces reported twice", order, [], lambda o=order: self.finish(o, o.quantity), None)
+            order = next(one for one in is_open if not shop.done(one.operations[-2]))
+            is_open.remove(order)
+            add("pieces of an order still being made", order, [], lambda o=order: self.finish(o, o.quantity),
+                lambda command, o=order: take_back(o, command, o.quantity))
+        return found
+
+    def go_wrong(self, mistakes):
+        for one in mistakes:
+            one["key"], (one["status"], answer) = one["do"]()
+            one["accepted"] = one["status"] < 300
+            if not one["accepted"] and one["status"]:
+                one["why"] = (json.loads(answer).get("code") or json.loads(answer).get("title")) if answer[:1] == "{" else answer
+
+    def suspicious(self):
+        """What simple rules find in what NABS holds: {order: reasons}, first as it is, then with time that names its step."""
+        jobs = {job["id"]: job for job in self.office.call("GET", "/manufacturing/workload?weeks=12")["jobs"]}
+        spent, entries = collections.Counter(), collections.Counter()
+        for back in range(1, 31):
+            day = self.shop.today - back * DAY
+            page = self.office.call("GET", f"/workspace/working-time?person=all&from={day}&to={day}")
+            assert not page["truncated"]
+            for one in page["items"]:
+                assembly, note = one["subject"].get("id"), one["note"] or ""
+                spent[assembly, note.rpartition(" · ")[0].rpartition(" ")[0]] += one["minutes"]
+                entries[assembly, day, note, one["person"]["id"], one["minutes"]] += 1
+        twice = {entry[0] for entry, count in entries.items() if count > 1}
+
+        def look(order):
+            now, better, job = set(), set(), jobs.get(order.sales)
+            steps = {step["id"]: bool(step.get("done")) for step in job["steps"]} if job else {}
+            ticks = [steps.get(own.id, False) for own in order.operations]
+            assembly = order.assembly["id"]
+            made = int(self.office.assembly(order.assembly)["completed"]["value"])
+            if any(done and not all(ticks[:n]) for n, done in enumerate(ticks)):
+                now.add("a step is done before an earlier one")
+            if made and not all(ticks):
+                now.add("pieces are finished, steps are not")
+            if job and all(ticks) and made < order.quantity:
+                now.add("steps are finished, pieces are not")
+            if assembly in twice:
+                now.add("the same time twice")
+            total = sum(spent[assembly, own.where] for own in order.operations)
+            planned = sum(own.planned for own, done in zip(order.operations, ticks) if done)
+            if all(ticks) and total > 1.5 * planned:
+                now.add("much more time on the order than planned")
+            if total < planned / 2:
+                now.add("much less time on the order than planned")
+            for own, done in zip(order.operations, ticks):
+                real = spent[assembly, own.where]
+                if own.outside or own.planned < 30:
+                    continue
+                if done and real < own.planned / 2:
+                    better.add("much less time on a finished step than planned")
+                if real > 1.5 * own.planned:
+                    better.add("much more time on a step than planned")
+                if not done and real > 0.95 * own.planned:
+                    better.add("all the time is used, the step is not finished")
+            return now, now | better
+        looked = dict(zip(self.shop.orders, self.each(look, self.shop.orders)))
+        return [{order: both[n] for order, both in looked.items() if both[n]} for n in (0, 1)]
+
+    def differences(self):
+        """Orders on which NABS does not know the truth."""
+        jobs = {job["id"]: job for job in self.office.call("GET", "/manufacturing/workload?weeks=12")["jobs"]}
+
+        def look(order):
+            spent = self.office.call("GET", f"/workspace/working-time/records/assembly_order/{order.assembly['id']}")["minutes"]
+            real = sum(round(part.minutes) for own in order.operations for part in self.shop.past(own))
+            made = int(self.office.assembly(order.assembly)["completed"]["value"])
+            ended = order.end.date() < self.shop.today
+            steps = {step["id"]: bool(step.get("done")) for step in jobs[order.sales]["steps"]} if order.sales in jobs else {}
+            return [what for what, same in (
+                ("time", spent == real), ("pieces", made == (order.quantity if ended else 0)),
+                ("steps", all(steps.get(own.id, True) == self.shop.done(own) for own in order.operations))) if not same]
+        return collections.Counter(what for wrong in self.each(look, self.shop.orders) for what in wrong)
+
+    def troubles(self, mistakes):
+        self.go_wrong(mistakes)
+        found, better = self.suspicious()
+        kinds = collections.defaultdict(list)
+        for one in mistakes:
+            kinds[one["what"]].append(one)
+        print(f"\n{'wrong report':40}{'made':>5}{'refused':>9}{'to be noticed':>15}{'… with time per step':>22}")
+        for what, own in kinds.items():
+            refused = [one for one in own if one["status"] and not one["accepted"]]
+            seen, more = ([one for one in own if one not in refused and one["orders"] & set(rules)] for rules in (found, better))
+            print(f"{what:40}{len(own):5}{len(refused):9}{len(seen):15}{len(more):22}   {', '.join(sorted({str(one['why']) for one in refused}))}")
+        for why in sorted({why for own in better.values() for why in own}):
+            orders = [order for order, own in better.items() if why in own]
+            print(f"rule “{why}”: {len(orders)} orders, {sum(order not in self.guilty for order in orders)} of them without a mistake")
+        print("orders on which NABS is wrong:", dict(self.differences()))
+        self.compare()
+        failed = collections.Counter()
+        for one in mistakes:
+            if one["undo"]:
+                # A refused time was not saved: it is reported again, unless it was one too many.
+                refused = not one["accepted"] and one["again"]
+                if refused and one["what"] == "time reported twice":
+                    continue
+                status, answer = one["again"]() if refused else one["undo"](one["key"])
+                if status >= 300:
+                    failed[f"{one['what']}: {status} {str(answer)[:160]}"] += 1
+        print("\ncorrected; not possible:", dict(failed) or "none")
+        print("orders on which NABS is wrong afterwards:", dict(self.differences()) or "none")
+
     def run(self):
         self.groups()
         self.articles()
         self.log("groups and articles are in NABS")
         self.each(self.sell, self.shop.orders)
         self.log(f"{len(self.shop.orders)} orders with their work steps are in NABS")
+        mistakes = self.mistakes() if self.shop.fate else []
         self.each(self.report, self.shop.orders)
         self.log("three weeks of work are reported")
+        if mistakes:
+            self.troubles(mistakes)
         self.compare()
         self.times()
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] not in (["plan"], ["run"]) or len(sys.argv) > 3:
+    if sys.argv[1:2] not in (["plan"], ["run"]) or sys.argv[3:] not in ([], ["troubles"]):
         sys.exit(__doc__)
     # NABS works with the German day.
     today = datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Berlin")).date()
-    shop = Workshop(today, *map(float, sys.argv[2:]))
+    shop = Workshop(today, *map(float, sys.argv[2:3]), troubles=len(sys.argv) > 3)
     shop.tell()
     if sys.argv[1] == "run":
         Clerk(shop).run()

@@ -63,6 +63,7 @@ finish orders.
 python3 tests/workshop.py plan        # only the simulation
 python3 tests/workshop.py run         # a normal month
 python3 tests/workshop.py run 1.75    # a full shop; use a fresh installation, the orders add up
+python3 tests/workshop.py run 1.75 troubles    # with breakdowns and wrong reports, which are then corrected
 ```
 
 The company must record working time and use the workload. The office access also needs `registry.working-time.record` and
