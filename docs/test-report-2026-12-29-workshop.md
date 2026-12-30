@@ -255,6 +255,9 @@ The three points that were on `main`. The full shop again gives 27 of 43 late or
 | The button "Fertig" of a finished step | another name for screen readers | **solved:** axe finds nothing on the work steps |
 | Order board, answer in the browser | 5.2 to 5.4 s, with some more orders | **better, not solved:** 3.5 to 3.7 s. Asked alone, same orders: 1.3 s, before 1.7 s |
 
+**Run a second time on a new installation, with the same results.** We also measured until the board can be seen: **3.6 to 5.6 s**, on .3 and .4 it was 4.8 and 5.0 s (one
+measurement each). So a person hardly notices the faster answer. Of about 4.3 s, 0.4 s go by before the page asks, 3.4 s until the answer is there and 0.5 s for drawing 300 cards.
+
 The page still asks for the board, the tasks and the number of notifications at the same moment, and each takes as long as the others. *Done when* the three
 share one answer, or the page shows the board first. Points 1, 2, 3 and 5 of [the list for .4](#for-the-core-what-is-left) are open and unchanged: this release does not touch them.
 
