@@ -149,6 +149,22 @@ The full shop on a fresh installation, and the single questions. 2026.12.29.10 h
 So the last sentence of point 2 is done, and "Woche zu voll" now warns honestly that a date is only the earliest. **Points 1 and 3
 are the ones that count now**: "begun" removes 16 of the 22 false alarms, and the queue would say which of the many marked orders are really hit.
 
+## Checked again on 2026.12.30.1
+
+Manufacturing did not change. The full shop gives the same numbers: 27 of 43 late orders named, 22 false alarms, 6 once begun steps are
+corrected. The single questions have the same answers. New is what the board "Auftragsdurchlauf" makes of the shop:
+
+![The board: 210 orders in production stand under Beschaffung](images/order-flow-board.png)
+
+- **"0 gefährdet", while the workload names 37 orders as "Wird zu spät".** The board only looks at the day the components are there
+  plus the assembly time (`stage.rs`), not at the work steps. Two pages of the same company contradict each other.
+  *Done when* an order that is late in the workload is "gefährdet" on the board.
+- **210 orders stand under "Beschaffung" although nothing has to be bought**: they are being made. There is no stage for production.
+  *Done when* an order whose parts are all there and whose assembly is open stands under "Fertigung".
+- **"Teile bereit 1/2" on an order for 30 hoods with none finished.** The finished article and its raw part count as two parts. The new count
+  in pieces shows only for orders without open components, such as "300/300". *Done when* it says "0/30".
+- **Only the newest 300 orders are on the board.** It says so, but the oldest are the most urgent. *Better:* the open orders by delivery date.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS. The remaining days of the 69 steps, the table of five sets and

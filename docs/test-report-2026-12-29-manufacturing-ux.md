@@ -149,6 +149,9 @@ There an order that waits for all its parts no longer offers "Fertig melden". St
 - **Rows are 110 px high.** With 19 groups the orders are three screens further down. *Better:* half as high.
 - **"Woche zu voll" marks 133 of 363 orders** in a full shop. That is honest, but too many to act on; see [the queue](test-report-2026-12-29-workshop.md#for-the-core).
 
+**2026.12.30.1:** the same points are open, no new findings from axe. The board "Auftragsdurchlauf" is looked at in the
+[workshop report](test-report-2026-12-29-workshop.md#checked-again-on-202612301).
+
 ## Order of work on 2026.12.29.8
 
 | | Point | Who |

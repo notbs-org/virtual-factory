@@ -126,6 +126,7 @@ What the workload page looks like with these lines: [report](test-report-2026-12
 ## All cases on NABS 2026.12.29.9
 
 All 18 cases again, because Manufacturing, Inventory and Sales changed: everything as expected. 2026.12.29.10 has the same services.
+Run once more on **2026.12.30.1**: all 18 as expected.
 
 ## Wishes
 
