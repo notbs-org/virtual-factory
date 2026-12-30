@@ -103,7 +103,15 @@ Most important first. Points 1 and 4 of the [workshop report](test-report-2026-1
 5. **The foreman can correct the time of others**, with its own right. The entry keeps the old value and who changed it, as taking back pieces does.
 6. **Error against the contract:** hours `2.50` match the pattern of `WorkHours`, `^\d{1,6}(\.\d{1,2})?$`, but are refused with 422 "Invalid request body".
 
-2026.12.30.2 did not change Manufacturing or working time, so this test was not repeated on it.
+## Checked again on 2026.12.30.3
+
+- **Point 1 is solved.** 12 instead of 15 hours for the lathes from Wednesday to Tuesday now leaves the weekend closed. The number of late orders stays the same (33) instead of going down.
+- **Point 6 is solved.** `2.50` is accepted.
+- With begun steps, 3 orders are falsely called late instead of 18. NABS names 28 of the 47 late ones, before 30.
+- The 52 wrong reports have the same result: 14 refused, 24 of 38 to be noticed, 35 with time per step, and all corrected.
+- **A new question:** NABS takes a begun step as worked on for every hour of the calendar, also while its machine stands. "Stands since" (point 2) would solve that, too.
+
+Points 2 to 5 are open.
 
 ## Not tested
 

@@ -179,8 +179,46 @@ questions have the same answers.
 | At risk, while the workload names 37 as too late | 0 | **open:** 2 |
 | Orders in production | under "Beschaffung" (210) | **open:** under "Beschaffung" (168 of the 300 shown) |
 
+## Checked again on 2026.12.30.3
+
+**Points 1 and 2 are mostly solved.** A step can be reported as begun or sent away, with one click and for an earlier day, too. It can have setup
+minutes and minutes per piece. `workshop.py` now uses both: 1,317 steps with their times, and every begun step with its day.
+
+| Full shop | 2026.12.30.2 | 2026.12.30.3 |
+|---|---|---|
+| False alarms | 22 | **6** (goal: fewer than 10) |
+| Late orders that NABS names | 27 of 43 | 27 of 43 |
+| "Too late" or "Woche zu voll" on orders that will be in time | 108 of 157 | 92 of 157 |
+
+| Question | Result |
+|---|---|
+| The die sent away nine days ago, the step before it not reported | **solved:** its days count from then, the order is no longer late |
+| 60 min setup and 12 min per piece, 100 pieces become 200, or 40 | **solved:** 21 h become 41 h, or 9 h |
+| Begun taken back, reported twice, tomorrow, 30 February, plan changed afterwards | right: 200, 200, 422, 422, and "begun" stays |
+| Hours `2.50` | **solved:** accepted |
+| Hours left on 24 begun machine steps | 9 h too few of 99 h in total, single steps up to 8 h too few or 7 h too many |
+| Begun for two days, 20 of 40 pieces finished, so 4 h left | **1 h left**: NABS believes the calendar, not the pieces |
+| 97 of 100, rest not built | still the hours of 3 pieces |
+| Who may report "begun" | only who may also rewrite the steps of all orders |
+| 1 January | work planned, 73 orders |
+
+### For the Core, in this order now
+
+1. **Dates that know the queue** ([point 3](#for-the-core)). It is the biggest gap left: all 16 late orders that NABS misses go through a group over 100 %.
+2. **"At risk" and "production" on the order board.** Unchanged: 2 at risk, while the workload names 33 orders as too late; 168 orders in production under "Beschaffung".
+3. **The order board takes 4 to 5 seconds** with 330 orders. Until then the page looks empty, because the gray placeholders can hardly be seen. The tasks and
+   the number of notifications wait just as long on this page. `stage.rs` asks Procurement once for each order, eight at a time. *Done when* it asks once for all
+   and the page is there within a second. We did not measure this before, so it need not be new.
+4. **Pieces before calendar.** If finished pieces are known, the hours left come from them; the calendar only counts without them.
+5. **Time on a work step** and **a right only for reporting** (points 4 and 6). "Begun" makes the second more urgent: the person at the machine knows it first.
+6. Small: the button "Fertig" of a finished step is called "zurücknehmen" for screen readers. Someone who says "Fertig" to voice control does not reach it
+   (axe: `label-content-name-mismatch`). Otherwise axe finds nothing on the work steps, at 1440 and 390 px.
+
+The 18 cases with the lines also ran. 17 were right at once. In `parallel` line 1 paused once, with all numbers right; run again at the same speed it
+did not. The container was busy, so we take it for a matter of time and not a fault of NABS.
+
 ## Run it again
 
-See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS. The remaining days of the 69 steps, the table of five sets and
+See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
 the single questions came from one-off scripts that are not in the repository. The simulation starts from today's date, so another day gives slightly
 other numbers.

@@ -276,9 +276,8 @@ class Clerk:
         name = self.shop.broken[0]
         count, a_day, _ = GROUPS[name]
         new[list(GROUPS).index(name)]["exceptions"] = [{
-            "from": str(day), "through": str(day),  # day by day: in a longer time the hours would count at the weekend, too
-            "hours": f"{a_day * (count - 1) / count:g}", "reason": "1 von 5 Maschinen steht, Spindelschaden"}
-            for day in sorted(self.shop.broken_days) if day >= self.shop.today and working(day)]
+            "from": str(self.shop.today), "through": str(max(self.shop.broken_days)),
+            "hours": f"{a_day * (count - 1) / count:g}", "reason": "1 von 5 Maschinen steht, Spindelschaden"}]
         self.office.call("PUT", "/manufacturing/machine-groups", {
             "expected_revision": now["revision"], "gap_days": GAP_DAYS, "groups": kept + new})
 
@@ -316,17 +315,20 @@ class Clerk:
         order.assembly = self.office.build(sales["id"], sales["lines"][0]["id"], order.quantity)
         steps = [{"id": own.id, "title": f"{(n + 1) * 10} {own.where} · {order.assembly['assembly_order_number']}"}
                  | ({"external_days": own.days} if own.outside else
-                    {"group_id": self.ids[own.where], "hours": f"{max(0.01, round(own.planned / 60, 2)):g}"})
+                    {"group_id": self.ids[own.where], "setup_minutes": f"{own.setup:g}", "piece_minutes": f"{own.piece:g}"})
                  for n, own in enumerate(order.operations)]
         self.office.call("PUT", f"/manufacturing/workload/orders/{order.sales}/steps", {"expected_revision": 0, "steps": steps})
 
     def report(self, order):
-        """Setup and run as working time on the assembly order, finished steps, and at the end the pieces."""
+        """Setup and run as working time on the assembly order, begun and finished steps, and at the end the pieces."""
         for own in order.operations:
             for part in self.shop.past(own):
                 if round(part.minutes) and (own, part) not in self.held_back:
                     _, (status, answer) = self.time(order, own, part.day, round(part.minutes), part.kind)
                     self.refused[status if status == 201 else (status, str(answer)[:200])] += 1
+            if own.start.date() < self.shop.today and (not self.shop.done(own) or own in self.held_back):
+                self.office.call("PUT", f"/manufacturing/workload/orders/{order.sales}/steps/{own.id}/begun",
+                                 {"begun": True, "day": str(own.start.date())})
             if self.shop.done(own) and own not in self.held_back:
                 status, answer = self.tick(order, own)
                 assert status == 200, answer
