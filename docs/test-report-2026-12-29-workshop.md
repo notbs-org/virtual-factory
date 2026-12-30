@@ -461,6 +461,14 @@ NABS gives the right answer to "can we take it, and what would it need?". Two th
 4. **Time on a work step**, with setup or run. The first half is already on the main branch of the Core.
 5. **How much time an order has to spare**, and the list "Bitte prüfen" for wrong reports.
 
+## Checked again on 2026.12.30.12
+
+**Time can now be booked on a work step, and the order shows booked beside planned hours.** Point 1 of the list from .10 is done, except for setup and run apart.
+In the shop of this report nothing else changed: NABS names 43 of 43 late orders, calls 5 late that are not, and took all 1,568 time reports. The 18 cases with the lines all pass.
+The button "Maschine steht" is still missing for the role "Workshop" (read in the code of the UI).
+
+The shop now also runs without an end: [report](workshop.md), [what NABS still lacks for it](workshop-requirements.md).
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
