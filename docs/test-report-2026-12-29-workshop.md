@@ -333,6 +333,39 @@ many steps. We set the day to 0 for a comparison: 18 of the 23 disappear and no 
 3. **A right only for reporting** begun, pieces, done and now also "Maschine steht". The person who sees the standing machine gets 403 today, because the report needs the right to change the plan.
 4. **"Fertigung" should stay in the process bar** once the pieces are built, and a paid order should not be called "Im Plan" (see .7).
 
+## Checked again on 2026.12.30.9: trying out
+
+New is **"Durchspielen"**: move orders to another week, take a quotation along, add hours, compare up to three ways and take one over.
+
+![The page for trying out, with the orders in the weeks of each machine group](images/try-out.png)
+
+- **It is exact.** We moved one order to the front and gave the grinding two shifts. After taking it over, all dates, weeks and waiting groups were the same as in the trial.
+  Before that nothing was saved, and after undoing it everything was as before.
+- **It is fast:** 0.06 s with 330 orders. It works with the keyboard, too, and axe finds nothing at 1440 and 390 px.
+- Wrong input (25 hours, an end before the start, 201 steps) is refused with 422 and a clear text.
+
+**But the count "zu spät" hardly shows what helps.** The same extra hours in the simulated shop, for 30 days:
+
+| Late orders | Now | Grinding in two shifts | Grinding, bending, deburring and sink EDM in two shifts | Sawing in two shifts |
+|---|---|---|---|---|
+| Shop | 43 | 31 | 22 | 43 |
+| NABS | 65 | **65** | 54 | 66 |
+| NABS without the day between two steps | 48 | 44 | 31 | 48 |
+
+With the second shift at the grinding, NABS moves 20 orders forward by one to five working days, 56 days together, which is right. They still count as late, because the day between two steps has added about a week before.
+A planner who tries the best measure first sees "65 zu spät" twice and gives up.
+
+The run itself: 43 of 43 late orders named, 22 false alarms (.8: 23). The board needs 1.9 to 2.4 s until it can be seen, on .8 it was 1.3 to 1.5 s. Nothing in this release touches the board,
+so the difference is probably our test machine, and the faster figure of .8 should not be taken as progress either.
+
+### For the Core, in this order now
+
+1. **The day between two steps must not count for "too late"** (point 1 of .8). It now also hides the effect of a second shift. *Done when* a second shift at the grinding lowers the count from about 45 to about 30.
+2. **Show days as well as the count** for each way, for example "65 zu spät, zusammen 56 Tage früher". Then a measure that helps is seen even if no order gets in time.
+3. **"Was es bedeutet": first what changes.** The table begins with the late orders by delivery date. With 65 of them, the ones that the trial changes stand far down.
+4. **More hours for several weeks in one go.** A second shift for a month is five dialogs today, one per week and group.
+5. Still open from .8: time on a work step, a right only for reporting, and "Fertigung" in the process bar.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
