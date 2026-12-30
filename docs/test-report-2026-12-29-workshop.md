@@ -283,6 +283,29 @@ All 18 cases with the lines ran without a deviation.
 
 Not tested: the mail with a customer's own order number, and the process bar of a finished order.
 
+## Checked again on 2026.12.30.7
+
+This release changes nothing in Manufacturing, Inventory or Sales, so the 18 cases with the lines were not repeated. The full shop gives the same numbers:
+27 of 43 late orders, 6 false alarms.
+
+| Question | Result |
+|---|---|
+| Order board with 330 orders, until it can be seen, five times | 2.1 to 2.3 s, as on .6 |
+| Are all late orders there? | yes, all 33 that the workload names, each at risk and in the column "Fertigung" |
+| An order shipped, invoiced and paid | **right:** every step of the process bar is done, nothing is "in progress" any more |
+
+### Recommendations for the Core, in this order
+
+1. **Dates that know the queue.** The board now shows every late order that NABS knows. It does not know 16 of the 43. Plan all groups one after the other,
+   earliest delivery first ([why all groups](#why-nabs-is-wrong)). *Done when* `run 1.75` names more than 35 of the 43.
+2. **Time on a work step**, with setup or run. *Done when* an order shows planned and real hours for each step.
+3. **A right only for reporting** begun, pieces and done. *Done when* the person at the machine can report without being able to change the plan.
+4. **"Stands since" for one machine, and a question before finishing pieces while steps are open**
+   ([breakdowns and wrong reports](test-report-2026-12-30-troubles.md#for-the-core)).
+5. **"Fertigung" should stay in the process bar once the pieces are built.** New: as long as an order is being made, its file shows the stage. After the last piece it is gone, and the
+   bar goes from "Beschaffung" to "Lieferung", as if the order had been bought. *Done when* the stage stays, with its tick.
+6. Small: a paid and closed order is still called "Im Plan" at the top. "Abgeschlossen" would say it. And the assistant button is still read as "Assistent fragen".
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
