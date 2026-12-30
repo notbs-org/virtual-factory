@@ -170,8 +170,6 @@ corrected. The single questions have the same answers. New is what the board "Au
 Only the order board and some forms changed. The full shop again gives 27 of 43 late orders, 22 false alarms and 6 with begun steps corrected; the single
 questions have the same answers.
 
-![The board of 2026.12.30.2: open orders by delivery date, pieces counted, orders in production still under Beschaffung](images/order-flow-board.png)
-
 | Order board | 2026.12.30.1 | 2026.12.30.2 |
 |---|---|---|
 | Which 300 orders | the newest | **solved:** the open ones, by delivery date, and it says so |
@@ -216,6 +214,36 @@ minutes and minutes per piece. `workshop.py` now uses both: 1,317 steps with the
 
 The 18 cases with the lines also ran. 17 were right at once. In `parallel` line 1 paused once, with all numbers right; run again at the same speed it
 did not. The container was busy, so we take it for a matter of time and not a fault of NABS.
+
+## Checked again on 2026.12.30.4
+
+**Production and late work are on the order board now.** The full shop gives the same numbers as on .3 (27 of 43 late orders, 6 false alarms).
+
+![The board of 2026.12.30.4, only the orders at risk: a column for production, each card with its reason](images/order-flow-board.png)
+
+| Order board | 2026.12.30.3 | 2026.12.30.4 |
+|---|---|---|
+| Orders in production | under "Beschaffung" | **solved:** 164 under "Fertigung", 4 left under "Beschaffung" |
+| Orders all built and not shipped | – | 132 under "Lieferung" |
+| At risk, while the workload names 33 as too late | 2 | **solved:** 29. All 27 late ones on the board are at risk, 2 more wait for goods |
+| Late orders that are not on the board | – | **6 of 33:** they are due after 20 January, the board ends with its 300th order |
+
+The order file shows the same: "Fertigung · gefährdet", the two dates and what to do. The new heads of quotation, order, invoice and assembly order have
+no axe findings at 1440 and 390 px.
+
+### For the Core, what is left
+
+1. **Dates that know the queue**: 16 of 43 late orders are still missed.
+2. **Nothing late may fall off the board.** The 132 orders that only wait for shipping take the places of late ones. *Done when* orders at risk or blocked are always
+   among the 300, or the board says "6 more at risk".
+3. **Time on a work step**, and **a right only for reporting**.
+4. Three points from .3 are on `main` of core and ui, but not in this release, so they are not tested: finished pieces before the calendar, fewer questions to Procurement, and the name of
+   the button "Fertig". On .4 the page still takes about 5 seconds, although the board
+   alone answers in 1.8: tasks and the number of notifications are asked for at the same moment and take as long. The number gives up after 5 seconds, and the footer
+   says "Benachrichtigungen nicht verfügbar".
+5. Small: in a wide window the assistant button says "oder fragen" but is called "Assistent fragen" for screen readers (axe: `label-content-name-mismatch`).
+
+All 18 cases with the lines ran without a deviation.
 
 ## Run it again
 
