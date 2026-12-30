@@ -355,7 +355,7 @@ New is **"Durchspielen"**: move orders to another week, take a quotation along, 
 With the second shift at the grinding, NABS moves 20 orders forward by one to five working days, 56 days together, which is right. They still count as late, because the day between two steps has added about a week before.
 A planner who tries the best measure first sees "65 zu spät" twice and gives up.
 
-The run itself: 43 of 43 late orders named, 22 false alarms (.8: 23). The board needs 1.9 to 2.4 s until it can be seen, on .8 it was 1.3 to 1.5 s. Nothing in this release touches the board,
+The run itself: 43 of 43 late orders named, 22 false alarms (.8: 23). The 18 cases with the lines all pass. The board needs 1.9 to 2.4 s until it can be seen, on .8 it was 1.3 to 1.5 s. Nothing in this release touches the board,
 so the difference is probably our test machine, and the faster figure of .8 should not be taken as progress either.
 
 ### For the Core, in this order now
