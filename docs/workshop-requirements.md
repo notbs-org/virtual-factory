@@ -74,6 +74,7 @@ These come from the round on [the role *Werkstatt*](test-report-2026-12-29-works
 2. **P1, with 3 and 5:** a page per machine for a tablet beside it: what is on it, what comes next, *Begin*, *Interrupt*, *Done* with
    good pieces and scrap, *Machine stands*. One hand, large buttons.
 3. **P2, with 9:** the order shows planned and booked hours per step since 2026.12.30.12; still missing are setup and run apart, and pieces.
+   The two are written differently: "1:13 h gebucht von 1,34 h geplant" is 73 of 80 minutes, but reads like 1.13 of 1.34. Expected: both as hours and minutes.
 4. **P2, with 13:** the buffer in the list of orders; sorted by it, the list shows what is urgent instead of what is due.
 5. **P2:** a link that opens an order on the plan with its steps in view; the hall links to the assembly order today.
 

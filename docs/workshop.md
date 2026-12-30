@@ -41,7 +41,24 @@ Missing: a machine that is not simulated, and everything in the list of requirem
 
 ## 3. Tests
 
-@@TESTS@@
+| Test | Result |
+|---|---|
+| `shop.test_simulation`, without NABS | 6 of 6: four weeks give the same events and the same state after any restart; at least 330 orders; pieces, scrap and minutes add up; one machine does one job at a time |
+| `shop.trouble` on 2026.12.30.12: three weeks in 309 seconds | **346 orders, killed 32 times, NABS away 22 times.** Of 18,688 requests 580 got a 503, 535 were booked but the answer was lost, 423 met a server that was away. Result: **no booking lost, none twice.** Equal in both systems: finished pieces, minutes and shipments of 346 orders, begin and end of 894 steps, minutes of 871 steps, 13 raw parts, 19 groups. No report was refused |
+| The same with another seed on 2026.12.30.11 | 346 orders, killed 31 times, NABS away 28 times, no difference |
+| `shop.changes`: people change the plan in NABS | 10 of 10: a step set to today comes first, one set to a later day waits, a step is added and another removed, second shift, fewer pieces, cancelled order, a wrong "done" is shown as a difference and disappears when taken back, an order entered by the office |
+| Real time, NABS switched off for a minute | The hall goes on and says so, the questions answer 503, and the reports follow |
+| Page | No accessibility finding (axe) at 1440 and 390 px; machines can be chosen in 3D, in the list and by keyboard; no access data in what the browser gets; foreign host names and POST are refused |
+
+The simulated three weeks also hold free weekends, 37 standstills, 351 scrapped pieces with remake batches, eleven
+deliveries of raw parts and four requests for rush orders.
+
+**The questions, asked of a shop with 32 late orders:** a milling machine fails for a week: no further order is late, the other three
+take over. A second shift helps most at deburring: 26 instead of 32 late. A rush order of 150 shafts fits, and no other is late because of
+it. If raw parts come ten days later, 6 of 28 waiting orders are late. One order pulled forward is done on 18 instead of 27 January.
+
+**Found and put right on the way:** a reorder that collided with a purchase made at the same moment was repeated for ever with an ID that NABS
+had to refuse; it is now left to the next day.
 
 Not tested: several days without interruption in real time, more than one shop per company, and the page with many visitors.
 
