@@ -366,6 +366,31 @@ so the difference is probably our test machine, and the faster figure of .8 shou
 4. **More hours for several weeks in one go.** A second shift for a month is five dialogs today, one per week and group.
 5. Still open from .8: time on a work step, a right only for reporting, and "Fertigung" in the process bar.
 
+## Checked again on 2026.12.30.10
+
+**The dates of a full shop are reliable now.** The day between two steps no longer makes an order late, as asked for above.
+
+| | .7 | .9 | .10 |
+|---|---|---|---|
+| Late orders that NABS names, of 43 | 27 | 43 | **43** |
+| Called late, but in time in the shop | 6 | 22 | **5** |
+| With breakdowns and wrong reports: named, of 47 | – | – (.8: 46) | 45 |
+| … called late, but in time in the shop | – | – (.8: 14) | 4 |
+| Order board with 330 orders, until it can be seen | 2.1 to 2.3 s | 1.9 to 2.4 s | 1.8 to 2.1 s |
+
+- **Solved: a second shift can be seen in "Durchspielen".** At the grinding the count goes from 48 to 44, in four groups from 48 to 31. In the shop it is 43 to 31 and 43 to 22, so NABS still shows less than
+  there is to gain. It gives every step at least one whole day; in the shop two short steps fit into one.
+- **Solved: the order file** of a shipped and paid order keeps "Fertigung" with its tick and says "Abgeschlossen" at the top.
+- **Solved: the assistant button** has its visible words in its name.
+- All 48 orders that the workload calls late are on the board and at risk. A standing machine moves the dates and "Läuft wieder" restores them, as on .8. The 18 cases with the lines all pass.
+
+### For the Core, what is left
+
+1. **Time on a work step**, with setup or run. *Done when* an order shows planned and real hours for each step. This is the biggest gap now: the plan is good, but nobody can see whether its hours are right.
+2. **A right only for reporting** begun, pieces, done and "Maschine steht". A worker gets 403 for all that belongs to the workload.
+3. **"Durchspielen":** show the days that are won beside the count, list the changed orders first, and allow more hours for several weeks in one go.
+4. **How much time an order has to spare**, and the list "Bitte prüfen" for wrong reports ([breakdowns and wrong reports](test-report-2026-12-30-troubles.md#checked-again-on-202612308)).
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
