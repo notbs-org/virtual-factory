@@ -66,10 +66,10 @@ def main():
         "since": f"{today}T10:12:00Z", "ended": f"{today}T11:25:00Z", "reason": "Werkzeugbruch"}))
     gap("P1 which machine stands", ("PUT", standstills + str(uuid.uuid4()), {"reason": "Werkzeugbruch", "ended": today, "machine_id": second}))
     later = steps[-1]["id"]
-    gap("P2 NABS doubts a last step that is done before the others", ("PUT", f"{path}/{later}/done", {"done": True}),
-        fine=lambda status, answer: status >= 400 or bool((answer or {}).get("warnings")))
-    gap("P2 NABS doubts ten times the planned time", ("POST", time, minutes(480, "ein Tag für zehn Minuten Messen")),
-        fine=lambda status, answer: status >= 400 or bool((answer or {}).get("warnings")))
+    nabs.call("PUT", f"{path}/{later}/done", {"done": True})
+    nabs.call("POST", time, minutes(480, "ein Tag für zehn Minuten Messen"))
+    gap("P2 NABS doubts a last step that is done before the others", ("GET", "/workspace/order-checks"),
+        fine=lambda status, answer: status == 200 and any(one["order_id"] == sales for one in answer["items"]))
     held = job()
     print("\nWhat a step shows:", sorted({key for step in held["steps"] for key in step}))
     print("What an order shows:", sorted(held))

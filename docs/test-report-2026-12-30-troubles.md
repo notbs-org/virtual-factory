@@ -153,6 +153,52 @@ Four times machines were reported as standing in the running shop, and the same 
 
 Points 4 ("Bitte prüfen") and 5 (correcting the time of others) are still open.
 
+## Checked again on 2026.12.30.13
+
+**Points 4 and 5 are solved: NABS lists what does not fit together, and the foreman can correct the time of others.** The reserve before the delivery date is shown, too.
+
+![The list "Bitte prüfen" on the workload page: a skipped step, little time, the same time twice and much time](images/please-check.png)
+
+[`workshop.py`](../tests/workshop.py) now books each time on its work step and compares the wrong reports with this list.
+
+| Wrong report | Made | Refused | Listed by NABS |
+|---|---|---|---|
+| Time, one digit too many | 6 | 5 | 1 |
+| Time in hours instead of minutes | 6 | – | 3 |
+| Time on the order of a neighbour | 6 | – | 6 |
+| Time reported twice | 6 | 1 | 5 |
+| Finished step not reported | 6 | – | **0** |
+| Step reported on the wrong order | 6 | – | 5 |
+| Pieces, one digit too many | 4 | 4 | – |
+| Pieces, one digit too few | 4 | – | 4 |
+| All pieces reported twice | 4 | 4 | – |
+| Pieces of an order still being made | 4 | – | 4 |
+| **Together** | **52** | **14** | **28 of 38** |
+
+- **No false alarm:** all 35 entries belonged to an order with a mistake, and a shop without mistakes (330 orders, 1,568 times) has an empty list. After the corrections it is empty again.
+- The list answers in 0.1 seconds with 345 orders.
+- The six steps that were finished but not reported cannot be seen: their time is used up, the step is open, and nothing says so. Our own rule for that was wrong in 5 of 11 cases, so leaving it out is right.
+- Times in hours instead of minutes are missed where a second report on the same step brings it over half the plan, or where less than 30 minutes are missing.
+
+### The foreman
+
+A role with `registry.working-time.correct`: 900 to 90 minutes, 200, and the entry keeps the old value with who and when. A colleague without the right gets 404. Set to 0 by the foreman, the entry stays with its history.
+
+**Gap:** the person who made the entry can still set it to 0 after the foreman corrected it. Then **the entry and its whole history are gone**. To repeat: book 900 minutes as A, correct to 90 as the foreman,
+correct to 0 as A; `GET /workspace/working-time` no longer shows it. *Done when* an entry that somebody else corrected stays with 0 minutes, as it does when the foreman removes it.
+
+### Working days to spare
+
+| | |
+|---|---|
+| Compared with the simulated shop, 154 orders in time | the same in 80, one day off in 58, at most two days off in 148 |
+| "kein Tag Luft mehr" (8 orders) | the shop has -1 to 2 days left |
+| Both grinding machines stand for a week | SO-00000333 falls from 5 days to 1, although its date stays the same; one order becomes late |
+| All 5 CNC lathes stand for a week | 57 instead of 49 late, all 37 waiting orders change |
+| "Läuft wieder" | everything as before |
+
+That was [point 1 from .8](#for-the-core-1): a standstill can now be seen on orders that are not late yet.
+
 ## Not tested
 
 A machine that stands longer than reported (NABS then counts it as standing until somebody says it runs; that needs a day to pass).

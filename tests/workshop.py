@@ -8,7 +8,7 @@
 The shop has worked for three weeks. Each operation has a setup time once per batch and a time per piece; the real
 times scatter, and one milling machine is broken. Everything up to today is reported to NABS. Then the
 simulation goes on, one operation after the other on each machine, and its dates are compared with those of NABS.
-With `troubles`, wrong reports are looked for in what NABS holds and then corrected; at the end NABS must know the truth.
+With `troubles`, wrong reports are compared with the list "Bitte prüfen" and then corrected; at the end NABS must know the truth.
 `run` can be repeated in one installation, but the orders add up. Where the times come from: docs/test-report-2026-12-29-workshop.md.
 """
 
@@ -300,12 +300,12 @@ class Clerk:
                 self.office.call("POST", f"/manufacturing/boms/{sku}/draft/release", {"expected_version": 1})
             self.office.add(blank, needed[sku])
 
-    def time(self, order, own, day, minutes, kind="run"):
-        """Reports working time on the assembly order; the entry, and what NABS says."""
+    def time(self, order, own, day, minutes, kind="run", step=None):
+        """Reports working time on the work step; the entry, and what NABS says."""
         entry = str(uuid.uuid4())
         return entry, self.people.get(own.machine, self.office).ask("POST", "/workspace/working-time", {
             "id": entry, "day": str(day), "minutes": minutes,
-            "subject": {"kind": "assembly_order", "id": order.assembly["id"]},
+            "subject": {"kind": "sales_order", "id": order.sales, "step": (step or own).id},
             "note": f"{own.where} {own.machine[1] + 1} · {'Rüsten' if kind == 'setup' else 'Fertigen'}"})
 
     def tick(self, order, own, done=True):
@@ -327,7 +327,7 @@ class Clerk:
         self.office.call("PUT", f"/manufacturing/workload/orders/{order.sales}/steps", {"expected_revision": 0, "steps": steps})
 
     def report(self, order):
-        """Setup and run as working time on the assembly order, begun and finished steps, and at the end the pieces."""
+        """Setup and run as working time on the work steps, begun and finished steps, and at the end the pieces."""
         for own in order.operations:
             for part in self.shop.past(own):
                 if round(part.minutes) and (own, part) not in self.held_back:
@@ -371,7 +371,7 @@ class Clerk:
         real = {kind: sum(part.minutes for order in self.shop.orders for own in order.operations
                           for part in self.shop.past(own) if part.kind == kind) for kind in ("setup", "run")}
         saved = sum(self.each(lambda order: self.office.call(
-            "GET", f"/workspace/working-time/records/assembly_order/{order.assembly['id']}")["minutes"], self.shop.orders))
+            "GET", f"/workspace/working-time/records/sales_order/{order.sales}")["minutes"], self.shop.orders))
         print(f"\nshop floor: {real['setup'] / 60:.0f} h setup and {real['run'] / 60:.0f} h run"
               f" (finished steps were planned with {planned / 60:.0f} h); NABS holds {saved / 60:.0f} h")
         for answer, count in self.refused.items():
@@ -406,10 +406,11 @@ class Clerk:
                 order, own, part = worked.pop()
                 target = dice.choice([one for one in is_open if one is not order]) if elsewhere else order
                 right = round(part.minutes)
+                booked = own if target is order else next((one for one in target.operations if one.where == own.where), target.operations[0])
                 add(what, target, () if twice else [(own, part)],
-                    lambda o=target, w=own, p=part, m=minutes_of(right): self.time(o, w, p.day, m),
+                    lambda o=target, w=own, p=part, m=minutes_of(right), x=booked: self.time(o, w, p.day, m, step=x),
                     lambda entry, o=order, w=own, m=right: correct(w, entry, minutes=0) if twice else correct(
-                        w, entry, minutes=m, subject={"kind": "assembly_order", "id": o.assembly["id"]}),
+                        w, entry, minutes=m, subject={"kind": "sales_order", "id": o.sales, "step": w.id}),
                     lambda o=order, w=own, p=part, m=right: self.time(o, w, p.day, m)[1])
 
         wrong_time("time, one digit too many", lambda minutes: minutes * 10)
@@ -457,59 +458,21 @@ class Clerk:
                 one["why"] = (json.loads(answer).get("code") or json.loads(answer).get("title")) if answer[:1] == "{" else answer
 
     def suspicious(self):
-        """What simple rules find in what NABS holds: {order: reasons}, first as it is, then with time that names its step."""
-        jobs = {job["id"]: job for job in self.office.call("GET", "/manufacturing/workload?weeks=12")["jobs"]}
-        spent, entries = collections.Counter(), collections.Counter()
-        for back in range(1, 31):
-            day = self.shop.today - back * DAY
-            page = self.office.call("GET", f"/workspace/working-time?person=all&from={day}&to={day}")
-            assert not page["truncated"]
-            for one in page["items"]:
-                assembly, note = one["subject"].get("id"), one["note"] or ""
-                spent[assembly, note.rpartition(" · ")[0].rpartition(" ")[0]] += one["minutes"]
-                entries[assembly, day, note, one["person"]["id"], one["minutes"]] += 1
-        twice = {entry[0] for entry, count in entries.items() if count > 1}
-
-        def look(order):
-            now, better, job = set(), set(), jobs.get(order.sales)
-            steps = {step["id"]: bool(step.get("done")) for step in job["steps"]} if job else {}
-            ticks = [steps.get(own.id, False) for own in order.operations]
-            assembly = order.assembly["id"]
-            made = int(self.office.assembly(order.assembly)["completed"]["value"])
-            if any(done and not all(ticks[:n]) for n, done in enumerate(ticks)):
-                now.add("a step is done before an earlier one")
-            if made and not all(ticks):
-                now.add("pieces are finished, steps are not")
-            if job and all(ticks) and made < order.quantity:
-                now.add("steps are finished, pieces are not")
-            if assembly in twice:
-                now.add("the same time twice")
-            total = sum(spent[assembly, own.where] for own in order.operations)
-            planned = sum(own.planned for own, done in zip(order.operations, ticks) if done)
-            if all(ticks) and total > 1.5 * planned:
-                now.add("much more time on the order than planned")
-            if total < planned / 2:
-                now.add("much less time on the order than planned")
-            for own, done in zip(order.operations, ticks):
-                real = spent[assembly, own.where]
-                if own.outside or own.planned < 30:
-                    continue
-                if done and real < own.planned / 2:
-                    better.add("much less time on a finished step than planned")
-                if real > 1.5 * own.planned:
-                    better.add("much more time on a step than planned")
-                if not done and real > 0.95 * own.planned:
-                    better.add("all the time is used, the step is not finished")
-            return now, now | better
-        looked = dict(zip(self.shop.orders, self.each(look, self.shop.orders)))
-        return [{order: both[n] for order, both in looked.items() if both[n]} for n in (0, 1)]
+        """What NABS itself lists under "Bitte prüfen": {order: kinds}."""
+        answer, orders = self.office.call("GET", "/workspace/order-checks"), {order.sales: order for order in self.shop.orders}
+        assert answer["times"] and not answer["truncated"]
+        found = collections.defaultdict(set)
+        for one in answer["items"]:
+            if one["order_id"] in orders:
+                found[orders[one["order_id"]]].add(one["kind"])
+        return found
 
     def differences(self):
         """Orders on which NABS does not know the truth."""
         jobs = {job["id"]: job for job in self.office.call("GET", "/manufacturing/workload?weeks=12")["jobs"]}
 
         def look(order):
-            spent = self.office.call("GET", f"/workspace/working-time/records/assembly_order/{order.assembly['id']}")["minutes"]
+            spent = self.office.call("GET", f"/workspace/working-time/records/sales_order/{order.sales}")["minutes"]
             real = sum(round(part.minutes) for own in order.operations for part in self.shop.past(own))
             made = int(self.office.assembly(order.assembly)["completed"]["value"])
             ended = order.end.date() < self.shop.today
@@ -521,18 +484,18 @@ class Clerk:
 
     def troubles(self, mistakes):
         self.go_wrong(mistakes)
-        found, better = self.suspicious()
+        found = self.suspicious()
         kinds = collections.defaultdict(list)
         for one in mistakes:
             kinds[one["what"]].append(one)
-        print(f"\n{'wrong report':40}{'made':>5}{'refused':>9}{'to be noticed':>15}{'… with time per step':>22}")
+        print(f"\n{'wrong report':40}{'made':>5}{'refused':>9}{'listed by NABS':>16}")
         for what, own in kinds.items():
             refused = [one for one in own if one["status"] and not one["accepted"]]
-            seen, more = ([one for one in own if one not in refused and one["orders"] & set(rules)] for rules in (found, better))
-            print(f"{what:40}{len(own):5}{len(refused):9}{len(seen):15}{len(more):22}   {', '.join(sorted({str(one['why']) for one in refused}))}")
-        for why in sorted({why for own in better.values() for why in own}):
-            orders = [order for order, own in better.items() if why in own]
-            print(f"rule “{why}”: {len(orders)} orders, {sum(order not in self.guilty for order in orders)} of them without a mistake")
+            seen = [one for one in own if one not in refused and one["orders"] & set(found)]
+            print(f"{what:40}{len(own):5}{len(refused):9}{len(seen):16}   {', '.join(sorted({str(one['why']) for one in refused}))}")
+        for why in sorted({why for own in found.values() for why in own}):
+            orders = [order for order, own in found.items() if why in own]
+            print(f"{why}: {len(orders)} orders, {sum(order not in self.guilty for order in orders)} of them without a mistake")
         print("orders on which NABS is wrong:", dict(self.differences()))
         self.compare()
         failed = collections.Counter()
@@ -547,6 +510,7 @@ class Clerk:
                     failed[f"{one['what']}: {status} {str(answer)[:160]}"] += 1
         print("\ncorrected; not possible:", dict(failed) or "none")
         print("orders on which NABS is wrong afterwards:", dict(self.differences()) or "none")
+        print("still listed by NABS:", sum(map(len, self.suspicious().values())))
 
     def run(self):
         self.groups()

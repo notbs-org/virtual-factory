@@ -469,6 +469,20 @@ The button "Maschine steht" is still missing for the role "Workshop" (read in th
 
 The shop now also runs without an end: [report](workshop.md), [what NABS still lacks for it](workshop-requirements.md).
 
+## Checked again on 2026.12.30.13
+
+- **Solved: "Maschine steht" for the role "Workshop".** The user with only this role has the button at every machine group. The order board no longer warns them that purchase orders could not be read.
+- **Solved: how much time an order has to spare**, and the list "Bitte prüfen" ([details](test-report-2026-12-30-troubles.md#checked-again-on-2026123013)).
+- The full shop is as before: 43 of 43 late orders named, 5 called late that are not, 1,568 time reports taken.
+
+**New bug: between midnight and 1 o'clock (2 o'clock in summer) the role "Workshop" gets yesterday's plan.** At 0:49 on 31 December `GET /manufacturing/workload` said `today` 2026-12-31 to the
+office and 2026-12-30 to an access with the role "Workshop". For 26 of 348 orders the two saw different dates. That is the night shift.
+Cause: `services/sales/src/workload.rs` asks for the country in the company profile and takes the UTC day when the person may not read it. This role may not. Inventory and Manufacturing take the German day in that case
+(`nabs_company_day::today()`). *Done when* both roles get the same `today` at 0:30.
+
+**On the board the workshop user now sees "0 gefährdet, 300 ohne geprüften Termin"**, the admin "32 gefährdet, 21 blockiert". The warning is gone, but so is the reason why nothing is at risk.
+*Done when* the board says that dates are not checked for lack of a right, or leaves the counters out.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and

@@ -1,6 +1,6 @@
 # What the workshop needs from NABS
 
-Asked of 2026.12.30.12 with `python3 -m shop.gaps`, which sends one request per point and prints the answer; run it again on
+Asked of 2026.12.30.13 with `python3 -m shop.gaps`, which sends one request per point and prints the answer; run it again on
 each release. Every point is a request the [simulated workshop](../shop/README.md) wanted to make and could not. The names of
 fields and paths are proposals. Nothing here is built in the connector instead, except where "today" says so.
 
@@ -49,8 +49,8 @@ book 24 hours a day, so 36 machines need 36 accesses, and a company can have 50.
 | 9 | Target and actual per step and order | Planned and booked hours per step since 2026.12.30.12; no setup and run, no pieces | `planned_minutes`, `setup_minutes_real`, `run_minutes_real`, `good`, `scrap`; the rest follows from the machine report |
 | 10 | The real queue: `GET /manufacturing/machine-groups/{group}/queue` | 404; the workload computes the order but shows only `waits_at` per job | Steps in the order NABS plans them, with expected begin and machine. The shop had to rebuild the rule from its description |
 | 11 | Rework: `POST …/steps/{step}/rework {pieces, reason}` with the role *Werkstatt* | 404 | Steps for the missing pieces, marked as rework. Today the office rewrites all steps (`manufacturing.workload.write`) and adds some with `by_hand` |
-| 12 | Doubt: the last step is done before all others; a day of work on ten minutes of measuring | 200 and 201 without a word | Still accepted, with `warnings: [{code, detail}]`, and a list for the foreman |
-| 13 | Time left before the delivery date | `ready` and `delivery_date`, no difference | `buffer_days` in working days, negative when late |
+| 12 | Doubt: the last step is done before all others; a day of work on ten minutes of measuring | **Solved in 2026.12.30.13**: `GET /workspace/order-checks`, the list "Bitte prüfen" ([tested](test-report-2026-12-30-troubles.md#checked-again-on-2026123013)) | Done |
+| 13 | Time left before the delivery date | **Solved in 2026.12.30.13**: `spare_days`, shown as "noch 2 Tage Luft" | Done |
 | 14 | A trial with one machine less: `workload:try {standstills: [...]}` | 422 | Same shape as a standstill. Today the hours of the group are lowered in proportion, which is not the same with one long job per machine |
 
 ### P3
@@ -69,13 +69,12 @@ creates both on its first start.
 
 These come from the round on [the role *Werkstatt*](test-report-2026-12-29-workshop.md) and from working beside the simulation.
 
-1. **P1: "Maschine steht" is missing for the role *Werkstatt*.** The API allows it (`manufacturing.workload.report`), but the button
-   shows only with `manufacturing.workload.write` (`src/machine-standstill.ts`). Expected: 20 buttons for both; seen: 20 and 0.
+1. "Maschine steht" for the role *Werkstatt*: **solved in 2026.12.30.13.**
 2. **P1, with 3 and 5:** a page per machine for a tablet beside it: what is on it, what comes next, *Begin*, *Interrupt*, *Done* with
    good pieces and scrap, *Machine stands*. One hand, large buttons.
 3. **P2, with 9:** the order shows planned and booked hours per step since 2026.12.30.12; still missing are setup and run apart, and pieces.
    The two are written differently: "1:13 h gebucht von 1,34 h geplant" is 73 of 80 minutes, but reads like 1.13 of 1.34. Expected: both as hours and minutes.
-4. **P2, with 13:** the buffer in the list of orders; sorted by it, the list shows what is urgent instead of what is due.
+4. **P2:** the days to spare are shown; the list of orders cannot be sorted by them yet, so it shows what is due, not what is urgent.
 5. **P2:** a link that opens an order on the plan with its steps in view; the hall links to the assembly order today.
 
 ## Already there and used
