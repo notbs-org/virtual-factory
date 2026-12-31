@@ -531,6 +531,9 @@ Cause: `services/sales/src/workload.rs` asks for the country in the company prof
 
 The last row is right: neither of the two did anything wrong that they could know of.
 
+In the browser, with two people who have only the role "Workshop": one books 1,300 minutes on a step planned with 70. They read "Bitte prüfen (1)" and
+"10 Sägen · AO-00000166: Viel Zeit: 21:40 h, geplant 1:10 h". The page of the other has no such list.
+
 As before: the full shop (43 of 43 late orders named, 5 called late that are not), the wrong reports (28 of 38 listed, no false alarm, empty after the
 corrections) and the role "Workshop". Manufacturing, stock and sales did not change, so the 18 cases with the lines were not repeated. Still to be tested: the
 plan after midnight.
