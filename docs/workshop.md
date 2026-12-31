@@ -1,6 +1,6 @@
 # The permanent workshop: what works, what is missing, where it could go
 
-As of 2026-12-31, with 2026.12.31.3. How to run it: [shop/README.md](../shop/README.md). What NABS lacks:
+As of 2026-12-31, with 2026.12.31.4. How to run it: [shop/README.md](../shop/README.md). What NABS lacks:
 [workshop-requirements.md](workshop-requirements.md). All companies, orders and people are invented; the tests ran against a
 throwaway installation. Neither the public demo nor the productive server was touched.
 

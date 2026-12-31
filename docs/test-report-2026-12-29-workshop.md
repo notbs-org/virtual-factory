@@ -556,6 +556,22 @@ machine books time as a person any more. The eight points we had asked for, one 
 
 Still to be tested: the plan after midnight.
 
+## Checked again on 2026.12.31.4
+
+Core `4f02c48`, ui `3f6be78`. This release only changes how a replaced part is recorded on a delivered product. For the workshop nothing is different, better or worse.
+
+| Test | Result |
+|---|---|
+| Three weeks of the permanent workshop | 178 orders, each machine report compared, no difference |
+| People change the plan in NABS (`shop.changes`) | 10 of 10 |
+| The 18 cases with the assembly lines and the bridge | All pass |
+| The full shop | 43 of 43 late orders named, 5 called late that are not; 1,568 times booked |
+| The role "Workshop", and mistakes with time | As before |
+| What is missing (`shop.gaps`) | The same 7 of 9 |
+| A beginning that arrives late | **Still opens a finished report again**, and the next report of the machine gets 409 |
+
+Not repeated: the change-over of an old journal, the four weeks while everything goes wrong, and the browser test of the hall. Still to be tested: the plan after midnight.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and

@@ -1,6 +1,6 @@
 # For the Core: what the workshop still needs
 
-31 December 2026, tested on 2026.12.31.3 (core `cc2faf5`, ui `b94b48b`). Written for whoever builds it. Every request with its answer is in
+31 December 2026, tested on 2026.12.31.3 (core `cc2faf5`, ui `b94b48b`) and again on 2026.12.31.4 (core `4f02c48`, ui `3f6be78`): points 1, 2, 3 and 5 are still open, and nothing changed in the browser for 4. Written for whoever builds it. Every request with its answer is in
 [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
 **In one sentence:** machines report their setup and run time since 2026.12.31.3, and it works; what is left is one small error, and the standstill by the minute.
