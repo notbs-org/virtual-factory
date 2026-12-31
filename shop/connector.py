@@ -195,6 +195,15 @@ class Connector:
     # ---- before the first day ----
 
     def prepare(self):
+        """Every step looks first at what is there, so the second time a refusal because of a lost answer is gone."""
+        for last in (False, False, True):
+            try:
+                return self.set_up()
+            except Refused:
+                if last:
+                    raise
+
+    def set_up(self):
         """Machine groups, articles, raw parts and their supplier. From then on, NABS decides on the hours.
         Returns the raw parts in stock, which the check needs later."""
         now = self.nabs.call("GET", "/manufacturing/machine-groups")
@@ -208,17 +217,21 @@ class Connector:
         for sku, facts in PARTS.items():
             raw = blank(sku)
             if self.nabs.ask("GET", f"/manufacturing/boms/{sku}/v1.0")[0] == 404:
-                self.nabs.call("POST", "/manufacturing/boms:import", {"sku": sku, "name": facts[0], "components": [
+                self.nabs.ask("POST", "/manufacturing/boms:import", {"sku": sku, "name": facts[0], "components": [
                     {"sku": raw, "name": f"Rohteil {facts[0]}", "quantity": "1", "unit": "EA"}]})
-                self.nabs.call("POST", f"/manufacturing/boms/{sku}/draft/release", {"expected_version": 1})
+                self.nabs.ask("POST", f"/manufacturing/boms/{sku}/draft/release", {"expected_version": 1})
+                self.nabs.call("GET", f"/manufacturing/boms/{sku}/v1.0")  # either may have been done before, only the answer got lost
             article = self.nabs.call("GET", f"/articles:find-by-sku?sku={raw}")
-            if not (article.get("commercial") or {}).get("preferred_supplier"):
+            bought = lambda one: (one.get("commercial") or {}).get("preferred_supplier")
+            if not bought(article):
                 week = round(facts[1] * (facts[2] + facts[3]) / 2)  # what customers want of it in a week
                 self.count(raw, name_id("opening stock", raw), week, "Anfangsbestand")
-                self.nabs.call("POST", f"/articles/{article['id']}/set-commercial", {
+                status, answer = self.nabs.ask("POST", f"/articles/{article['id']}/set-commercial", {
                     "expected_revision": article["revision"], "kind": "bought_in_part", "minimum_stock": ea(week),
                     "purchase_price": {"amount": f"{facts[4] / 5:g}", "currency": "EUR", "per": ea(1)},
                     "preferred_supplier": {"partner_id": supplier, "lead_time_days": LEAD_DAYS}})
+                if status >= 300 and not bought(self.nabs.call("GET", f"/articles:find-by-sku?sku={raw}")):
+                    raise Refused(f"{status} {Nabs.reason(answer)}")
         return {blank(sku): self.in_stock(blank(sku)) for sku in PARTS}
 
     def in_stock(self, sku):

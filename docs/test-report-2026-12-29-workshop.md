@@ -483,6 +483,14 @@ Cause: `services/sales/src/workload.rs` asks for the country in the company prof
 **On the board the workshop user now sees "0 gefährdet, 300 ohne geprüften Termin"**, the admin "32 gefährdet, 21 blockiert". The warning is gone, but so is the reason why nothing is at risk.
 *Done when* the board says that dates are not checked for lack of a right, or leaves the counters out.
 
+## Checked again on 2026.12.30.14
+
+- **Solved: try out a quotation while it is written.** From the workload with `?quotation=`, "Durchspielen" takes the unfinished request along: "Eilanfrage: 150 Welle 42CrMo4" lies in the weeks of its machine groups, before
+  the quotation is out.
+- **Solved: planned hours are written like booked ones**: "1:31 h gebucht von 1:20 h geplant". The hours of the step beside it are still "0,37 h".
+- The full shop is as before: 43 of 43 late orders named, 5 called late that are not. The 18 cases with the lines all pass, on .13 as well (`parallel` failed once on .13 with a short pause of line 1, then passed three times).
+- The plan of the day before for the role "Workshop" after midnight is still in the code of the main branch.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and

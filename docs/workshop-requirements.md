@@ -1,6 +1,6 @@
 # What the workshop needs from NABS
 
-Asked of 2026.12.30.13 with `python3 -m shop.gaps`, which sends one request per point and prints the answer; run it again on
+Asked of 2026.12.30.14 with `python3 -m shop.gaps`, which sends one request per point and prints the answer; run it again on
 each release. Every point is a request the [simulated workshop](../shop/README.md) wanted to make and could not. The names of
 fields and paths are proposals. Nothing here is built in the connector instead, except where "today" says so.
 
@@ -73,7 +73,7 @@ These come from the round on [the role *Werkstatt*](test-report-2026-12-29-works
 2. **P1, with 3 and 5:** a page per machine for a tablet beside it: what is on it, what comes next, *Begin*, *Interrupt*, *Done* with
    good pieces and scrap, *Machine stands*. One hand, large buttons.
 3. **P2, with 9:** the order shows planned and booked hours per step since 2026.12.30.12; still missing are setup and run apart, and pieces.
-   The two are written differently: "1:13 h gebucht von 1,34 h geplant" is 73 of 80 minutes, but reads like 1.13 of 1.34. Expected: both as hours and minutes.
+   Both are written as hours and minutes since 2026.12.30.14.
 4. **P2:** the days to spare are shown; the list of orders cannot be sorted by them yet, so it shows what is due, not what is urgent.
 5. **P2:** a link that opens an order on the plan with its steps in view; the hall links to the assembly order today.
 
