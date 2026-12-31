@@ -572,6 +572,13 @@ Core `4f02c48`, ui `3f6be78`. This release only changes how a replaced part is r
 
 Not repeated: the change-over of an old journal, the four weeks while everything goes wrong, and the browser test of the hall. Still to be tested: the plan after midnight.
 
+## Checked again on 2026.12.31.5
+
+Core `389248e`, ui `3f6be78`. This release only changes the assistant, and for the workshop everything is as on 2026.12.31.4: three weeks of the permanent workshop
+(284 orders) without a difference, `shop.changes` 10 of 10, the full shop (43 of 43 late orders named, 5 called late that are not), the role "Workshop" and
+mistakes with time. The same 7 of 9 points are missing, and a beginning that arrives late still opens a finished report again. Manufacturing, stock and sales
+did not change, so the 18 cases were not repeated. Still to be tested: the plan after midnight.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
