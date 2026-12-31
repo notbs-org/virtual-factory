@@ -1,19 +1,19 @@
 # For the Core: what the workshop still needs
 
-31 December 2026, tested on 2026.12.31.7 to 2026.12.31.9 (core `a7e5588`, ui `d4984a6`). Written for whoever builds it. Every request with its answer is in
+31 December 2026, tested on 2026.12.31.7 to 2026.12.31.10 (core `162f6a7`, ui `22dfa57`). Written for whoever builds it. Every request with its answer is in
 [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
-**In one sentence:** machines report their setup and run time since 2026.12.31.3, their standstills since 2026.12.31.7, and both work; to count them right, NABS needs to know when people work: shifts.
+**In one sentence:** machines report their setup and run time since 2026.12.31.3, their standstills since 2026.12.31.7, their standstills are counted within the shifts since 2026.12.31.10, and all of it works.
 
 | | What | Who | Priority |
 |---|---|---|---|
-| 1 | [Shifts](#1-shifts): when a group works, not only how many hours | Core, then UI | **P1**, for the maintainer to decide |
+| 1 | [Shifts](#1-shifts-solved-in-2026123110): **solved in 2026.12.31.10**; two shifts that overlap are counted twice | Core | P2, small |
 | 2 | [Expected end of a standstill, queue, rework, trial with a broken machine](#2-smaller-points) | Core | P2 |
 | 3 | [Machine reports in the browser](#3-in-the-browser): a chart of the day, corrections | UI | P2 |
 | 4 | ["What would help"](#4-what-would-help-misses-the-best-way) looks at three machine groups only and misses the best way | Core, one line | **P1**, small |
 | 5 | Utilization, availability and OEE per group | Core | P3 |
 
-Solved since the last report: standstills of single machines by the minute with a reason (2026.12.31.7, core #1148, ui #969), numbers in the free purchase draft (#1149), a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
+Solved since the last report: shifts (2026.12.31.10, core #1153, ui #976), standstills of single machines by the minute with a reason (2026.12.31.7, core #1148, ui #969), numbers in the free purchase draft (#1149), a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
 (2026.12.31.1). Machine reports are missing in the release notes of 2026.12.31.3. The plan of the day after midnight is right for the role *Werkstatt* too (tested at 0:05 on 2026.12.31.9).
 
 ## What we found in 2026.12.31.3
@@ -34,41 +34,36 @@ code of its own; the future is refused; the role *Werkstatt* may report; a repor
 the group, each machine with its order and since when, and at the step "Maschine: 0:08 h gerüstet, 2:44 h gelaufen · 109 gut · 1 Ausschuss". The names of
 machines stay when a person edits their group.
 
-## 1. Shifts
+## 1. Shifts: solved in 2026.12.31.10
 
-**Why now.** NABS knows how many hours a group works on a day, but not when. In December we wrote that hours per day are enough. That was true for a plan in
-days; it is not true any more since machines report to the minute (2026.12.31.7):
+A company names its shifts once, a machine group says on which days it works in which. Thank you, this is what we proposed on the same day, and it is easy to use:
 
-| Machine group with 15 hours a day, in our shop from 6:00 to 21:00 | NABS takes away | Really lost |
+![Shifts of a machine group](images/shifts-of-a-group.png)
+
+We tested it between midnight and 6 o'clock, so the night cases are real:
+
+| | Expected | NABS |
 |---|---|---|
-| A machine stands from 2:00 to 4:00 at night | 2 hours | nothing |
-| It stands from yesterday 10:12 to today 7:00 | 7 hours of today | 1 hour of today |
-| It stands from 10:12 and nobody has ended it yet | all 15 hours of today | 10.8 hours, if it stays so until 21:00 |
+| Early 6 to 14 with a break of 30 minutes, late 14 to 21 | 14.5 hours | 14.5 |
+| A machine stands from midnight to 0:14, the group works early and late | nothing | 0 |
+| It stands from yesterday 10:12 into the early shift of today, 13 minutes of it | 0.22 hours of today | 0.22 |
+| It still stands, since yesterday 10:12 | the 14.5 hours of today | 14.5 |
+| It stands from midnight to 0:14 in the night shift | nothing of today, it is the shift of yesterday | 0 |
+| A step begins at 0:05 in a night shift | on 31 December | 31 December; in a group without shifts 1 January |
+| Today only the early shift, as an exception | 7.5 hours | 7.5 |
+| A group without shifts | as before | as before |
+| Unknown shift, more than 24 hours, break longer than the shift, 24:00, same name, a shift in use taken away | refused | 422 with a clear reason |
+| "Durchspielen" with a Saturday in the early shift | 7.5 hours more | 7.5 more |
+| Our workshop gets early, late and night shifts while it runs, and goes on for ten days | no difference | 352 orders, no difference |
 
-The same gap showed before: what happens after midnight in a night shift belongs to the shift of the evening, but NABS files it under the next day. And a second
-shift is entered today as "15 instead of 8 hours", which no foreman says.
+**Left over**
 
-**Proposal, as small as it can be.** A company names its shifts once, and a machine group says on which days it works in which of them:
-
-```
-shifts of the company:   [{ "id", "name": "Früh", "from": "06:00", "to": "14:00", "break_minutes": 30 },
-                          { "id", "name": "Nacht", "from": "22:00", "to": "06:00", "break_minutes": 30 }]     to before from: ends the next day
-machine group:           "shifts": [["früh","spät"], ["früh","spät"], …, [], []]                              Monday to Sunday, instead of hours
-exception of a group:    { "from", "through", "shifts": ["früh","spät","nacht"], "reason" }                   instead of hours
-```
-
-- The hours of a day follow from the shifts. A group without shifts keeps its hours and works as today, so nobody has to change anything.
-- A standstill counts only where it falls into a shift; one that goes on counts from its beginning to the end of the last shift of today.
-- A night shift belongs to the day on which it begins, also in the plan, in "today" and in what is reported.
-- "Durchspielen" offers "a second shift from … through …" instead of a number of hours.
-- **On purpose not part of it:** which person works in which shift, shift swaps, bonuses, plans to the minute, shifts for a single machine. That stays out until
-  a company asks for it. The [roadmap](https://github.com/notbs-org/core/blob/main/ROADMAP.md) leaves shift models out of goal 7 and names them for later, so this is a decision of the maintainer.
-- **Done when**, for a group with 6:00 to 14:00 and 14:00 to 21:00: a standstill from 2:00 to 4:00 takes nothing, one from yesterday 10:12 to today 7:00 takes one hour of
-  today, one that began at 10:12 takes 10.8 hours (less the breaks), a report at 1:30 in a night shift counts for the evening before, and a group without shifts
-  gives the same numbers as before.
-
-**A question to decide first:** where a break lies. We would only subtract its minutes from the shift, not plan its time; a standstill in the break then counts, which is wrong by
-half an hour at most.
+- **Two shifts that overlap are counted twice.** A group in 6:00 to 14:00 and 8:00 to 16:00 gets 16 hours a day per machine, but there are only 10 on the clock. The plan then
+  promises too much. A few minutes to hand over are normal, `HAND_OVER` in `shifts.rs` already allows 60 for the suggestions. *Done when* the minutes that two shifts of a group share count once,
+  or a group cannot take two shifts that share more than the hand-over.
+- **Whoever saves machine groups without `shifts` deletes them or is refused.** A program from before shifts that sends a group back as it read it gets 422. One that sends only the fields it knows deletes
+  all shifts of the company, with 200. The contract says so ("absent means none"), but nobody notices. *Done when* a missing `shifts` leaves them as they are, and `[]` deletes them.
+  Our workshop had the first case; it sends them along now.
 
 ## 2. Smaller points
 

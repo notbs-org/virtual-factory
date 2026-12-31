@@ -74,12 +74,12 @@ While a machine works, its report in NABS would stay open. Coming forward again 
 The tables of the journal are unchanged; new kinds of report are `works` and `worked` instead of `time`, and `stops` and `stopped` instead of
 `stands` and `runs`.
 
-A standstill ends in NABS with the shift and begins again with the next one: NABS does not know when people work and would count the night.
-That is why it does not show a broken machine as standing at night.
+Where a machine group has only hours, a standstill ends in NABS in the evening and begins again in the morning: NABS does not know when people work
+and would count the night. Where it works in shifts (NABS 2026.12.31.10 or newer), the machine stands until it runs again.
 
 ## Nights and weekends
 
-The shop keeps the hours of NABS, so at night and at the weekend nothing moves. The button **Zeitraffer** shows the next working day at
+The shop keeps the hours of NABS, from 6 o'clock on, or the shifts if a machine group works in shifts. Without a night shift nothing moves at night, nor at the weekend. The button **Zeitraffer** shows the next working day at
 ten minutes a second, framed and labelled as a preview. It is a copy that runs ahead ([preview.py](preview.py)): nothing of it is
 booked, and new orders and deliveries of that day are missing. The shop itself goes on beside it.
 

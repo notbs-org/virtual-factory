@@ -627,7 +627,7 @@ Core `e964b55`, ui `843e1a6`. **A machine can report that it stands**, with `kin
 | 7. Free purchase draft | **Yes**, `48` is saved as `48.00`, `2.50` as `2.5`; `2,50` and a price of `2.505` get 400. The same draft with the other spelling is the same (200) |
 
 What we noticed beyond that: NABS does not know when people work, so a standstill from 2:00 to 4:00 at night takes two hours, and one from yesterday 10:12 to today 7:00
-takes seven of today. With [shifts](report-for-core-2026-12-31.md#1-shifts) both would be right. And if the office enters one machine of a group as standing while *another* one
+takes seven of today. With [shifts](report-for-core-2026-12-31.md#1-shifts-solved-in-2026123110) both would be right. And if the office enters one machine of a group as standing while *another* one
 reports 73 minutes itself, only the larger loss counts, because the office does not say which machine it means.
 
 ### The workshop reports its standstills itself

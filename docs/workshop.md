@@ -30,7 +30,7 @@ hand its events to the same journal; the simulation takes that place today.
 | Actual setup and run time | Yes, as machine reports on the work step, setup and run apart; nobody's working time |
 | Good pieces | Per order, as completions; per step with the machine reports |
 | Scrap | At the step with the machine reports, as a stock correction with a reason, and a remake batch as additional steps |
-| Standstill with cause | Yes, by the minute and for the machine itself; it ends with the shift and begins again with the next one |
+| Standstill with cause | Yes, by the minute and for the machine itself; where NABS knows no shifts, it ends in the evening and begins again in the morning |
 | Plans changed in NABS | Quantity, date, cancellation, steps, `start` of a step, hours and second shifts, orders entered by the office |
 | Outage of network or server | The shop goes on, reports wait in order and follow |
 | Restart | State and reports in one SQLite transaction; goes on where it stopped and makes up for the time |
