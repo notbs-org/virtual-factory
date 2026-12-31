@@ -282,7 +282,8 @@ class Clerk:
         new = [{"id": self.ids[name], "name": name, "machines": count, "hours": [str(a_day)] * 5 + ["0", "0"]}
                for name, (count, a_day, _) in GROUPS.items()]
         self.office.call("PUT", "/manufacturing/machine-groups", {
-            "expected_revision": now["revision"], "gap_days": GAP_DAYS, "groups": kept + new})
+            "expected_revision": now["revision"], "gap_days": GAP_DAYS, "groups": kept + new,
+            **{key: now[key] for key in ("shifts",) if key in now}})
         for machine, since, runs_again, reason in self.shop.standstills():
             self.office.call("PUT", f"/manufacturing/machine-groups/{self.ids[machine[0]]}/standstills/{uuid.uuid4()}", {
                 "since": str(since), "reason": f"Maschine {machine[1] + 1}: {reason}"}

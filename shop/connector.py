@@ -216,10 +216,11 @@ class Connector:
         Returns the raw parts in stock, which the check needs later."""
         now = self.nabs.call("GET", "/manufacturing/machine-groups")
         known = {group["name"]: group for group in now["groups"]}
-        ours = [known.get(name, {"id": name_id("group", name), "name": name}) | {"machines": count, "hours": [str(hours)] * 5 + ["0", "0"]}
+        shifts = {key: now[key] for key in ("shifts",) if key in now}  # who leaves them out deletes them
+        ours = [{key: value for key, value in known.get(name, {"id": name_id("group", name), "name": name}).items() if key != "shifts"} | {"machines": count, "hours": [str(hours)] * 5 + ["0", "0"]}
                 for name, (count, hours, _) in GROUPS.items()]
         self.nabs.call("PUT", "/manufacturing/machine-groups", {
-            "expected_revision": now["revision"], "gap_days": now["gap_days"] if known else GAP_DAYS,
+            "expected_revision": now["revision"], "gap_days": now["gap_days"] if known else GAP_DAYS, **shifts,
             "groups": [group for group in now["groups"] if group["name"] not in GROUPS] + ours})
         supplier = self.nabs.call("GET", "/partners?role=supplier&limit=1")["items"][0]["id"]
         for sku, facts in PARTS.items():
@@ -252,7 +253,8 @@ class Connector:
                 group["units"], missing = units, True
         if missing:
             self.nabs.call("PUT", "/manufacturing/machine-groups", {
-                "expected_revision": now["revision"], "gap_days": now["gap_days"], "groups": groups})
+                "expected_revision": now["revision"], "gap_days": now["gap_days"], "groups": groups,
+                **{key: now[key] for key in ("shifts",) if key in now}})
 
     def in_stock(self, sku):
         status, answer = self.nabs.ask("GET", f"/inventory/article-stock?sku={sku}")
@@ -597,13 +599,16 @@ class Factory:
         """Bring the shop in line with NABS. Orders with reports on their way are compared next time."""
         groups, found, orders, ready = seen
         names = {group["id"]: group["name"] for group in groups["groups"]}
+        spans = {one["id"]: span(one) for one in groups.get("shifts", [])}
         jobs, differences = self.shop.state["jobs"], []
         for group in groups["groups"]:
             if group["name"] in GROUPS:
                 week = [float(hours) for hours in group["hours"]]
                 self.shop.state["hours"][group["name"]] = {"week": week, "exceptions": [
                     {"from": one["from"], "through": one["through"], "hours": float(one["hours"]), "only_closed": all_closed(one, week)}
-                    for one in group.get("exceptions", [])]}
+                    | ({"shifts": [spans[own] for own in one["shifts"]]} if "shifts" in one else {}) for one in group.get("exceptions", [])]}
+                if "shifts" in group:
+                    self.shop.state["hours"][group["name"]]["shifts"] = [[spans[own] for own in day] for day in group["shifts"]]
                 if group["machines"] != GROUPS[group["name"]][0]:
                     differences.append({"number": group["name"], "what": "Maschinen", "shop": GROUPS[group["name"]][0], "nabs": group["machines"]})
         for key, (job, assembly) in found.items():
@@ -750,6 +755,12 @@ class Factory:
             behind = now
             if not now:
                 time.sleep(0.5)
+
+
+def span(shift):
+    """Beginning and end of a shift in minutes since midnight, without its break."""
+    start, end = (int(shift[key][:2]) * 60 + int(shift[key][3:]) for key in ("from", "to"))
+    return [start, end + (1440 if end <= start else 0) - shift.get("break_minutes", 0)]
 
 
 def all_closed(exception, week):

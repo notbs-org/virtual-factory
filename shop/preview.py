@@ -5,7 +5,7 @@ that day are missing: they need NABS.
 """
 import datetime
 
-from shop.simulation import DAY, GROUPS, MINUTE, SHIFT_START, Shop, text
+from shop.simulation import DAY, GROUPS, MINUTE, Shop, text
 
 STEP = 5  # minutes between two pictures
 
@@ -15,9 +15,10 @@ def next_shift(shop):
     day = shop.shift()[0]
     for _ in range(14):
         day += DAY
-        if hours := max(shop.hours(group, day) for group in GROUPS):
-            begins = datetime.datetime.combine(day, datetime.time(SHIFT_START))
-            return begins, begins + datetime.timedelta(hours=hours)
+        if spans := [span for group in GROUPS for span in shop.spans(group, day) if span[0] < span[1]]:
+            midnight = datetime.datetime.combine(day, datetime.time())
+            begins = midnight + min(start for start, _ in spans) * MINUTE
+            return begins, min(begins + DAY, midnight + max(end for _, end in spans) * MINUTE)
     return None
 
 

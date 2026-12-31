@@ -58,7 +58,7 @@ class Shop:
 
     def advance(self, until):
         """Work until this minute; what happened."""
-        self.events = []
+        self.events, self.planned = [], (None, {})  # NABS may have changed the hours
         while self.now + MINUTE <= until:
             self.minute()
             self.now += MINUTE
@@ -74,18 +74,34 @@ class Shop:
 
     def hours(self, group, day):
         """Hours of one machine on this day, as NABS plans them."""
+        return sum(end - start for start, end in self.spans(group, day)) / 60
+
+    def spans(self, group, day):
+        """When a group works on this day, in minutes since midnight: in its shifts, or its hours from 6 o'clock on. A night shift
+        ends the next day. Nobody knows where a break lies, so it is taken off the end."""
         plan = self.state["hours"][group]
         usual, special = plan["week"][day.weekday()], None
+        shifts = plan["shifts"][day.weekday()] if plan.get("shifts") else None
         for one in plan["exceptions"]:
             if one["from"] <= str(day) <= one["through"] and (usual or one["only_closed"]):
-                special = one["hours"]
-        return usual if special is None else special
+                special, shifts = one["hours"], one.get("shifts")
+        if shifts is not None:
+            return shifts
+        return [[SHIFT_START * 60, round((SHIFT_START + (usual if special is None else special)) * 60)]]
+
+    def works(self, group):
+        """Whether the group works in this minute, also in the night shift of the day before."""
+        today, minute = self.now.date(), self.now.hour * 60 + self.now.minute
+        if self.planned[0] != today:
+            self.planned = today, {one: [(start - back, end - back) for back in (0, 1440) for start, end in self.spans(one, today - back // 1440 * DAY)]
+                                   for one in GROUPS}
+        return any(start <= minute < end for start, end in self.planned[1][group])
 
     # ---- a minute ----
 
     def minute(self):
         day, since = self.shift()
-        opened = {group: self.hours(group, day) * 60 for group in GROUPS}
+        is_open = {group: self.works(group) for group in GROUPS}
         if since == 0:
             self.morning(day)
         self.customers(day, since)
@@ -97,7 +113,7 @@ class Shop:
                 self.happens("delivered", purchase=purchase)
         self.queues = None
         for machine in self.state["machines"]:
-            self.work(machine, since < opened[machine["group"]])
+            self.work(machine, is_open[machine["group"]])
 
     def customers(self, day, since):
         """Customers order from 8 to 16 o'clock."""
@@ -224,7 +240,8 @@ class Shop:
     def work(self, machine, is_open):
         own, down = machine["work"], machine["down"]
         if not is_open:
-            if down and down.get("from"):  # still broken, but nobody misses it at night
+            if down and down.get("from") and not self.state["hours"][machine["group"]].get("shifts"):
+                # still broken, but nobody misses it at night; where NABS knows the shifts, it sees that itself
                 self.stopped(machine)
             if machine["status"] not in ("closed", "down"):
                 self.phase_ends(machine, "Schichtende")
@@ -406,12 +423,14 @@ class Shop:
         """When it will probably be done, with nights and weekends."""
         left, now = self.left(machine), self.now
         for _ in range(60):
-            day = (now - datetime.timedelta(hours=SHIFT_START)).date()
-            opens = datetime.datetime.combine(day, datetime.time(SHIFT_START))
-            closes = opens + datetime.timedelta(hours=self.hours(machine["group"], day))
-            if now < closes:
-                if now + left * MINUTE <= closes:
-                    return now + left * MINUTE
-                left -= (closes - now) / MINUTE
-            now = opens + DAY
+            for back in (1, 0):  # the night shift of the day before may still go on
+                midnight = datetime.datetime.combine(now.date() - back * DAY, datetime.time())
+                for start, end in sorted(self.spans(machine["group"], midnight.date())):
+                    begins, closes = max(now, midnight + start * MINUTE), midnight + end * MINUTE
+                    if begins < closes:
+                        if begins + left * MINUTE <= closes:
+                            return begins + left * MINUTE
+                        left -= (closes - begins) / MINUTE
+                        now = closes
+            now = max(now, midnight + DAY)
         return None

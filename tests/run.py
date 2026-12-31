@@ -399,7 +399,8 @@ def bottleneck():
     parts, north, south = group("Vormontage", 8), group("Endmontage Nord", 8), group("Endmontage Süd", 3)
     others = [own for own in before["groups"] if own["name"] not in foreman.stand_ins]
     office.call("PUT", "/manufacturing/machine-groups", {
-        "expected_revision": before["revision"], "gap_days": before["gap_days"], "groups": others + [parts, north, south]})
+        "expected_revision": before["revision"], "gap_days": before["gap_days"], "groups": others + [parts, north, south],
+        **{key: before[key] for key in ("shifts",) if key in before}})
     today = datetime.date.today()
     friday = today + datetime.timedelta(days=18 - today.weekday())  # of the week after next, a whole week to plan
     skus = ("VF-STATION", "VF-GUARD", "VF-SCREW")
@@ -455,7 +456,8 @@ def bottleneck():
     log("planned:", planned, "after the breakdown:", [kind for kind, _ in foreman.done[len(planned):]])
     now = foreman.groups()
     office.call("PUT", "/manufacturing/machine-groups", {
-        "expected_revision": now["revision"], "gap_days": now["gap_days"], "groups": others})
+        "expected_revision": now["revision"], "gap_days": now["gap_days"], "groups": others,
+        **{key: now[key] for key in ("shifts",) if key in now}})
     log("AGREE" if agree else "DIFFERENT")
     return agree
 

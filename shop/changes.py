@@ -68,7 +68,8 @@ def main():
     for one in groups:
         if one["name"] == "Rundschleifen":
             one["exceptions"] = one.get("exceptions", []) + [{"from": str(today), "through": str(today + 4 * DAY), "hours": "16", "reason": "Test"}]
-    nabs.call("PUT", "/manufacturing/machine-groups", {"expected_revision": group["revision"], "gap_days": group["gap_days"], "groups": groups})
+    nabs.call("PUT", "/manufacturing/machine-groups", {"expected_revision": group["revision"], "gap_days": group["gap_days"], "groups": groups,
+                                                       **{key: group[key] for key in ("shifts",) if key in group}})
     follow()
     monday = today + next(n for n in range(5) if (today + n * DAY).weekday() < 5) * DAY
     expect("a second shift saved in NABS is worked", factory.shop.hours("Rundschleifen", monday) == 16)

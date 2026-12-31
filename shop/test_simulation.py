@@ -123,6 +123,32 @@ class Workshop(unittest.TestCase):
         self.assertEqual(shop.hours("Rundschleifen", BEGAN.date() + 7 * DAY), 8)
         self.assertEqual(shop.hours("Rundschleifen", BEGAN.date() + 5 * DAY), 0)
 
+    def test_shifts_of_the_company_are_worked(self):
+        shop = simulation.Shop(simulation.new(BEGAN, 1.75))
+        early, night = connector.span({"from": "05:30", "to": "13:30", "break_minutes": 30}), connector.span({"from": "22:00", "to": "06:00"})
+        shop.state["hours"]["Fräsen 3-Achs"] |= {"shifts": [[early, night]] * 5 + [[], []]}
+        shop.state["hours"]["CNC-Drehen"] |= {"exceptions": [{"from": "2026-12-08", "through": "2026-12-08", "hours": 8, "only_closed": False,
+                                                              "shifts": [night]}]}
+        self.assertEqual((shop.hours("Fräsen 3-Achs", BEGAN.date()), shop.hours("CNC-Drehen", BEGAN.date() + DAY)), (15.5, 8))
+        open_at = {}
+        for minute in range(0, 7 * 1440, 30):
+            shop.now, shop.planned = BEGAN.replace(hour=0) + minute * simulation.MINUTE, (None, {})
+            open_at[shop.now.strftime("%a %H:%M")] = shop.works("Fräsen 3-Achs"), shop.works("CNC-Drehen")
+        mill = lambda *at: [open_at[one][0] for one in at]
+        self.assertEqual(mill("Mon 05:00", "Mon 05:30", "Mon 12:30", "Mon 13:00", "Mon 21:30", "Mon 22:00", "Tue 05:30"), [False, True, True, False, False, True, True])
+        self.assertEqual(mill("Sat 05:00", "Sat 06:00", "Sat 22:00", "Sun 23:00"), [True, False, False, False])
+        self.assertEqual([open_at[one][1] for one in ("Tue 12:00", "Tue 23:00", "Wed 05:30", "Wed 12:00")], [False, True, True, True])
+
+    def test_a_standstill_goes_on_over_the_night_where_nabs_knows_the_shifts(self):
+        state = simulation.new(BEGAN, 1.75)
+        for plan in state["hours"].values():
+            plan["shifts"] = [[[360, 840], [840, 1260]]] * 5 + [[], []]
+        shop = simulation.Shop(state)
+        machine = shop.state["machines"][0]
+        machine["down"] = {"since": simulation.text(BEGAN), "reason": "Spindel", "left": 1000}
+        said = [one for one in shop.advance(BEGAN + 2 * DAY) if one["kind"] in ("stops", "stopped") and one["machine"] == machine["id"]]
+        self.assertEqual([(one["kind"], one.get("minutes")) for one in said[:2]], [("stops", None), ("stopped", 1440 + 99)])
+
     def test_the_time_lapse_shows_the_next_working_day(self):
         friday = simulation.Shop(json.loads(json.dumps(self.shop.state)))
         friday.advance(datetime.datetime(2027, 1, 8, 23))

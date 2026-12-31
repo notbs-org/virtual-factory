@@ -43,7 +43,8 @@ class Foreman:
         now = self.groups()
         groups = [group | facts if group["name"] == name else group for group in now["groups"]]
         self.office.call("PUT", "/manufacturing/machine-groups", {
-            "expected_revision": now["revision"], "groups": groups, "gap_days": now["gap_days"]})
+            "expected_revision": now["revision"], "groups": groups, "gap_days": now["gap_days"],
+            **{key: now[key] for key in ("shifts",) if key in now}})
 
     def other_hours(self, name, first, last, value, reason):
         [group] = [group for group in self.groups()["groups"] if group["name"] == name]
