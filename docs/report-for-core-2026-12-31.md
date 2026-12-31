@@ -14,7 +14,7 @@
 | 5 | Utilization, availability and OEE per group | Core | P3 |
 
 Solved since the last report: standstills of single machines by the minute with a reason (2026.12.31.7, core #1148, ui #969), numbers in the free purchase draft (#1149), a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
-(2026.12.31.1). Machine reports are missing in the release notes of 2026.12.31.3. The plan of the day after midnight can only be tested between 0 and 1 o'clock.
+(2026.12.31.1). Machine reports are missing in the release notes of 2026.12.31.3. The plan of the day after midnight is right for the role *Werkstatt* too (tested at 0:05 on 2026.12.31.9).
 
 ## What we found in 2026.12.31.3
 

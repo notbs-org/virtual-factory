@@ -655,7 +655,11 @@ One thing is lost: the standstill of a group can say until when it will probably
 It changes offers, calculations and texts of the assistant, nothing in manufacturing or stock. Our orders are made from offers, so the whole round ran again, with no difference: three weeks of the shop with standstills
 by the minute (286 orders), changes by people 10 of 10, the full shop, the role "Workshop" and all 18 cases. `shop.gaps` still finds 4 of 7 missing.
 
-Still to be tested: the plan after midnight.
+## Checked again on 2026.12.31.9
+
+- **Solved: the plan after midnight.** At 0:05 on 1 January the office and the role "Workshop" both got `today` 2027-01-01, and the same dates for all 391 orders.
+- **New: "What would help"** suggests Saturdays or a second shift. The numbers are right, but [the best way is missing](report-for-core-2026-12-31.md#4-what-would-help-misses-the-best-way).
+- The whole round shows no difference: three weeks of the shop, changes by people 10 of 10, the full shop, the role "Workshop", all 18 cases.
 
 ## Run it again
 
