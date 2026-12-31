@@ -206,7 +206,7 @@ belongs to an order with a mistake, and after the corrections the list is empty 
 
 After the corrections NABS names 45 of the 47 orders that are late in the simulated shop and calls 4 late that are not. The two it misses are SO-00000174 (one day) and SO-00000347; both are hoods, whose welding is at 201 % this week.
 
-The gap with the foreman is still there: the author sets the corrected entry to 0, and the entry is gone with its history.
+The gap with the foreman is still there: the author sets the corrected entry to 0, and the entry is gone with its history. **Solved in 2026.12.31.1.**
 
 ## Not tested
 

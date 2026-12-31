@@ -505,6 +505,20 @@ Cause: `services/sales/src/workload.rs` asks for the country in the company prof
   and the page does not say that times were left out. The time of others is rightly hidden. *Done when* the list compares one's own times for everybody, or says that times are not checked.
 - **Still open:** the order board says "0 gefährdet, 0 blockiert, 300 ohne geprüften Termin" to this role.
 
+## Checked again on 2026.12.31.1
+
+| Point | Now |
+|---|---|
+| The order board tells the role "Workshop" that dates are not checked | **Solved:** "Ob Liefertermine halten, ist hier nicht geprüft: Dir fehlt das Recht, Bestellungen zu sehen.", without "0 gefährdet" |
+| Planned hours beside a step | **Solved:** "1:38 h" like the booked ones |
+| An entry corrected by the foreman, set to 0 by its owner | **Solved:** it stays with 0 minutes and its whole history; an entry nobody corrected can still be removed |
+| Yesterday's plan after midnight | In the release, **not tested yet**: it shows only between 0 and 1 o'clock |
+| A worker hears of their own time mistakes | Still open here, built on the main branch of core (#1133) |
+| The full shop | As before: 43 of 43 late orders named, 5 called late that are not, 1,568 times booked |
+| The role "Workshop" | Everything it may do works, everything it may not is refused, no refused request in the browser |
+| The 18 cases with the lines | @@C@@ |
+| The permanent workshop | @@S@@ |
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and

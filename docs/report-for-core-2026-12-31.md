@@ -1,6 +1,6 @@
 # For the Core: what the workshop needs next
 
-31 December 2026, tested on 2026.12.30.14, compared with `main` of core at d4b4e977. Written for whoever builds it. The full list with every
+31 December 2026, tested on 2026.12.31.1, compared with `main` of core at c069b313. Written for whoever builds it. The full list with every
 request and answer is in [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
 **In one sentence:** NABS knows how long people work, but not how long machines run. One new report from the shop floor closes eight gaps at once.
@@ -8,12 +8,12 @@ request and answer is in [workshop-requirements.md](workshop-requirements.md); t
 | | What | Who | Priority |
 |---|---|---|---|
 | 1 | [Machine reports](#1-machine-reports), beside personal working time | Core, then UI | **P1** |
-| 2 | [Own time mistakes in "Bitte prüfen"](#2-own-time-mistakes-in-bitte-prüfen) | Core | P2, small |
-| 3 | [The order board for the role *Werkstatt*](#3-the-order-board-for-the-role-werkstatt) | UI | P2, small |
+| 2 | [Own time mistakes in "Bitte prüfen"](#2-own-time-mistakes-in-bitte-prüfen) | Core | **On `main`** (#1133), not in a release yet |
+| 3 | [The order board for the role *Werkstatt*](#3-the-order-board-for-the-role-werkstatt) | UI | **Solved in 2026.12.31.1** |
 | 4 | [Rework asked for on the shop floor](#4-smaller-points), queue, trial with one machine less | Core | P2 |
 
-**Already done on `main`, waiting for a release** (#1132): the workshop gets Germany's day after midnight, and an entry that the foreman corrected
-keeps its history. We test both on the next release.
+**Solved in 2026.12.31.1:** an entry that the foreman corrected keeps its history when its owner sets it to 0 (tested). The workshop gets Germany's day
+after midnight (in the release, but it can only be tested between 0 and 1 o'clock).
 
 ## 1. Machine reports
 
@@ -83,6 +83,8 @@ Units first, then setup and run, then standstills, then the numbers in the order
 
 ## 2. Own time mistakes in "Bitte prüfen"
 
+**Built on `main` as proposed (#1133).** On 2026.12.31.1 it is still as described here; we test it on the next release.
+
 - **Done:** as a person of the role *Werkstatt*, book 1,300 minutes on a step planned with far less, then open "Bitte prüfen".
 - **Expected:** "Mehr Zeit als geplant" for one's own entry.
 - **Happened:** nothing about time. The API answers `times: false`, the page does not say so. The office sees the mistake.
@@ -92,6 +94,8 @@ Units first, then setup and run, then standstills, then the numbers in the order
 - **Done when** the person who made the mistake sees it, and a colleague with the same role does not.
 
 ## 3. The order board for the role *Werkstatt*
+
+**Solved in 2026.12.31.1:** "Ob Liefertermine halten, ist hier nicht geprüft: Dir fehlt das Recht, Bestellungen zu sehen." The counters are gone.
 
 The office sees 32 orders at risk, the workshop "0 gefährdet, 0 blockiert, 300 ohne geprüften Termin". Zero looks like good news. **Done when** the board
 says "Termine sind mit deinen Rechten nicht geprüft" or leaves the counters out. (UI)

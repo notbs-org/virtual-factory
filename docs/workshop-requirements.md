@@ -1,6 +1,6 @@
 # What the workshop needs from NABS
 
-Asked of 2026.12.30.14 with `python3 -m shop.gaps`, which sends one request per point and prints the answer; run it again on
+Asked of 2026.12.31.1 with `python3 -m shop.gaps`, which sends one request per point and prints the answer; run it again on
 each release. Every point is a request the [simulated workshop](../shop/README.md) wanted to make and could not. The names of
 fields and paths are proposals. Nothing here is built in the connector instead, except where "today" says so.
 
@@ -78,7 +78,7 @@ These come from the round on [the role *Werkstatt*](test-report-2026-12-29-works
    Both are written as hours and minutes since 2026.12.30.14.
 4. **P2:** the days to spare are shown; the list of orders cannot be sorted by them yet, so it shows what is due, not what is urgent.
 5. **P2:** a link that opens an order on the plan with its steps in view; the hall links to the assembly order today.
-6. **P2:** "Bitte prüfen" shows a person of the role *Werkstatt* nothing about time, not even about their own entries, and does not say so.
+6. **P2:** "Bitte prüfen" shows a person of the role *Werkstatt* nothing about time, not even about their own entries. **Built on `main` of core (#1133).**
 
 ## Already there and used
 
