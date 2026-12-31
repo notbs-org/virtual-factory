@@ -491,6 +491,20 @@ Cause: `services/sales/src/workload.rs` asks for the country in the company prof
 - The full shop is as before: 43 of 43 late orders named, 5 called late that are not. The 18 cases with the lines all pass, on .13 as well (`parallel` failed once on .13 with a short pause of line 1, then passed three times).
 - The plan of the day before for the role "Workshop" after midnight is still in the code of the main branch.
 
+### The role "Workshop" once more
+
+| A person with only this role | |
+|---|---|
+| Begin and finish a step, take both back, report a finished piece, own time | works |
+| Change steps or machine groups, ship, correct stock, create assembly and purchase orders, see calculations, invoices and users | refused, 403, and the plan stays as it was |
+| Browser: "Maschine steht" with a reason, then "Läuft wieder" | works at all 19 groups without a standstill, tried at one |
+| Requests refused while looking around in the browser | none |
+| "Bitte prüfen" | shows a skipped step, but nothing about time |
+
+- **Open: the person who made a mistake with time does not hear of it.** A worker books 1,300 minutes on a step planned with far less. The office sees "too much time"; the worker who booked it gets the list without it and `times: false`,
+  and the page does not say that times were left out. The time of others is rightly hidden. *Done when* the list compares one's own times for everybody, or says that times are not checked.
+- **Still open:** the order board says "0 gefährdet, 0 blockiert, 300 ohne geprüften Termin" to this role.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and

@@ -199,6 +199,15 @@ correct to 0 as A; `GET /workspace/working-time` no longer shows it. *Done when*
 
 That was [point 1 from .8](#for-the-core-1): a standstill can now be seen on orders that are not late yet.
 
+## Checked again on 2026.12.30.14
+
+A new installation, simulated from 31 December: 349 orders, 1,566 times, 52 wrong reports. **The list "Bitte prüfen" gives the same result as on .13:** 14 refused, 28 of the other 38 listed, every one of the 35 entries
+belongs to an order with a mistake, and after the corrections the list is empty and all orders are right in NABS.
+
+After the corrections NABS names 45 of the 47 orders that are late in the simulated shop and calls 4 late that are not. The two it misses are SO-00000174 (one day) and SO-00000347; both are hoods, whose welding is at 201 % this week.
+
+The gap with the foreman is still there: the author sets the corrected entry to 0, and the entry is gone with its history.
+
 ## Not tested
 
 A machine that stands longer than reported (NABS then counts it as standing until somebody says it runs; that needs a day to pass).

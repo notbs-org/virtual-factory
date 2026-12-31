@@ -76,6 +76,7 @@ These come from the round on [the role *Werkstatt*](test-report-2026-12-29-works
    Both are written as hours and minutes since 2026.12.30.14.
 4. **P2:** the days to spare are shown; the list of orders cannot be sorted by them yet, so it shows what is due, not what is urgent.
 5. **P2:** a link that opens an order on the plan with its steps in view; the hall links to the assembly order today.
+6. **P2:** "Bitte prüfen" shows a person of the role *Werkstatt* nothing about time, not even about their own entries, and does not say so.
 
 ## Already there and used
 
