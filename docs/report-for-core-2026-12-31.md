@@ -1,13 +1,14 @@
 # For the Core: what the workshop needs next
 
-31 December 2026, tested on 2026.12.31.2. Written for whoever builds it. The full list with every
+31 December 2026, tested on 2026.12.31.3. Written for whoever builds it. The full list with every
 request and answer is in [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
-**In one sentence:** NABS knows how long people work, but not how long machines run. One new report from the shop floor closes eight gaps at once.
+**In one sentence:** machines report their setup and run time since 2026.12.31.3, and it works; what is left is the standstill by the minute.
 
 | | What | Who | Priority |
 |---|---|---|---|
-| 1 | [Machine reports](#1-machine-reports), beside personal working time | Core, then UI | **P1** |
+| 1 | [Machine reports](#1-machine-reports), beside personal working time | Core, then UI | **Solved in 2026.12.31.3**, except standstills |
+| 1b | [What is left of it](#what-is-left): a late beginning, standstills by the minute | Core | **P1** |
 | 2 | [Own time mistakes in "Bitte prüfen"](#2-own-time-mistakes-in-bitte-prüfen) | Core | **Solved in 2026.12.31.2** |
 | 3 | [The order board for the role *Werkstatt*](#3-the-order-board-for-the-role-werkstatt) | UI | **Solved in 2026.12.31.1** |
 | 4 | [Rework asked for on the shop floor](#4-smaller-points), queue, trial with one machine less | Core | P2 |
@@ -16,6 +17,44 @@ request and answer is in [workshop-requirements.md](workshop-requirements.md); t
 after midnight (in the release, but it can only be tested between 0 and 1 o'clock).
 
 ## 1. Machine reports
+
+### What we found in 2026.12.31.3
+
+It is not in the release notes, but in the release: core #1137, ui #957.
+
+| Done when | Result |
+|---|---|
+| 1. One access, 900 minutes each for three machines on one day | **Yes**, three times 200, no working time of people |
+| 2. Sent again | **Yes**, no sum changes |
+| 3. Setup 20, run 130 in two parts | **Yes**, 20 and 130; the first report begins the step, and it is not done |
+| 4. Overlap on one machine | **Yes**, 409 `machine_busy`, nothing stored. Of eight at the same moment one is taken |
+| 5. Standstill of 73 minutes | **Not yet**, as announced: `kind: standstill` gets 422, the standstill of a group still takes days |
+| 6. 40 good, 2 scrap | **Yes**, at the step; the stock does not move |
+| 7. A company without named machines | **Yes**, groups without names look as before |
+| 8. The workshop with one access instead of 36 | **Yes**, three weeks, 256 orders, `shop.check` finds no difference |
+
+Also right: a correction keeps what was said before, and the sums follow; from = to counts nothing; an unknown machine and an unknown step get 404 with a code
+of their own; the future is refused; the role *Werkstatt* may report; a report can be ended after its order was cancelled. In the browser: "5 von 5 in Betrieb" at the
+group, each machine with its order and since when, and at the step "Maschine: 0:08 h gerüstet, 2:44 h gelaufen · 109 gut · 1 Ausschuss".
+
+### What is left
+
+**A beginning that arrives late opens a finished report again. P1, small.**
+
+- **Done:** report "runs since 3:00" without `to`; end it with `to` 4:00; send the first one again, as a program does whose answer got lost.
+- **Expected:** the report stays finished.
+- **Happened:** 200, `to` is gone, the machine "runs" since 3:00, its minutes grow with every hour, and its next report gets 409 `machine_busy`. The history keeps
+  the end, but nobody looks there. It happens only while nothing later is reported for this machine; after that, 409 protects it.
+- **Proposal:** a report without `to` does not change one that has a `to` if machine, kind, `from` and step are the same: 200 with the finished report. Whoever really wants
+  to open it again reports a new one.
+- **Done when** the three requests above leave the report finished and the next one of the machine is taken.
+
+Our shop sends the reports of one machine one after the other, so it does not run into this.
+
+**Standstills by the minute. P1.** As proposed below, point 5.
+
+**P2:** corrections cannot be seen or made in the browser; the history is only in the API. And a machine shows only what it does now. A chart of the day, a line per machine with
+setup, run and gaps, would show at one look where time was lost; the data is there with `GET /machine-reports?machine_id=`.
 
 ### The problem
 

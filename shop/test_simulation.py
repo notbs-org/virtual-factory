@@ -85,6 +85,22 @@ class Workshop(unittest.TestCase):
         self.assertEqual(reported + open_phase, sum(one["minutes"][kind] for one in self.shop.state["machines"] for kind in ("setup", "run")))
         self.assertTrue(all(one["minutes"] <= 1440 for one in self.events if one["kind"] == "time"))
 
+    def test_reports_of_a_machine_do_not_overlap(self):
+        ends, begun, pieces = {}, [], {}
+        for one in self.events:
+            if one["kind"] == "works":
+                begun.append((one["machine"], one["since"]))
+            elif one["kind"] == "time":
+                self.assertGreaterEqual(one["since"], ends.get(one["machine"], ""))
+                ends[one["machine"]] = simulation.text(simulation.moment(one["since"]) + one["minutes"] * simulation.MINUTE)
+                self.assertIn((one["machine"], one["since"]), begun)
+                pieces.setdefault(one["step"], [0, 0])
+                pieces[one["step"]] = [pieces[one["step"]][0] + one["good"], pieces[one["step"]][1] + one["scrapped"]]
+        for job in self.shop.state["jobs"].values():
+            for own in job["steps"]:
+                if own["done"] and "group" in own:
+                    self.assertEqual(pieces[own["id"]], [own["good"], own["scrap"]])
+
     def test_a_second_shift_works_longer(self):
         shop = simulation.Shop(simulation.new(BEGAN))
         shop.state["hours"]["Rundschleifen"]["exceptions"] = [
@@ -121,7 +137,7 @@ class Page(unittest.TestCase):
     def test_a_refused_report_is_told_until_a_person_settles_it(self):
         self.assertIsNone(server.connection(self.factory)["checked"])
         self.factory.checked = 1798797900
-        self.journal.save({}, [{"kind": "time", "job": "a", "at": "x"}, {"kind": "time", "job": "b", "at": "x"}])
+        self.journal.save({}, [{"kind": "pieces", "job": "a", "at": "x"}, {"kind": "pieces", "job": "b", "at": "x"}])
         self.journal.save({}, settled=[(1, "refused", "422 More than a day")])
         for _ in range(3):
             self.journal.tried(2, "422")

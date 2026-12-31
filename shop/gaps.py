@@ -32,48 +32,40 @@ def main():
     def job():
         return next(one for one in nabs.call("GET", "/manufacturing/workload?weeks=1")["jobs"] if one["id"] == sales)
     steps, group = job()["steps"], shop.groups()["CNC-Drehen"]
-    first, turning = steps[0]["id"], steps[1]["id"]
+    turning = steps[1]["id"]
     path = f"/manufacturing/workload/orders/{sales}/steps"
     machine, second = name_id("machine", "CNC-Drehen", 0), name_id("machine", "CNC-Drehen", 1)
-    worker = (list(shop.people.values()) or [nabs])[-1]
-    time = "/workspace/working-time"
+    shop.name_machines()
 
-    def minutes(number, note, **subject):
-        return {"id": str(uuid.uuid4()), "day": today, "minutes": number, "note": note, "subject": {"kind": "assembly_order", "id": assembly} | subject}
+    def report(kind, begins, ends=None, **more):
+        """What machine 1 of the group did last night, when nobody works."""
+        day = str(shop.today() - datetime.timedelta(1))
+        return {"machine_id": machine, "kind": kind, "from": f"{day}T{begins}:00Z", "step": {"order_id": sales, "step_id": turning}} | (
+            {"to": f"{day}T{ends}:00Z"} if ends else {}) | more
     found = []
 
-    def gap(name, request, who=nabs, fine=lambda status, answer: status < 300):
-        status, answer = who.ask(*request)
+    def gap(name, request, fine=lambda status, answer: status < 300):
+        status, answer = nabs.ask(*request)
         there = fine(status, answer)
         found.append(there)
         print(f"{'there now' if there else 'missing  '}  {name}\n    {request[0]} {request[1].replace(sales, '{order}').replace(turning, '{step}').replace(group, '{group}')}"
               f" {json.dumps(request[2], ensure_ascii=False)[:230] if len(request) > 2 else ''}\n    -> {status} {Nabs.reason(answer) if status > 299 else ''}")
 
-    gap("P1 time on a step", ("POST", time, minutes(60, "Rüsten") | {"subject": {"kind": "sales_order", "id": sales, "step": turning}}))
-    gap("P1 setup and run apart", ("POST", time, minutes(60, "Rüsten") | {"kind": "setup"}))
-    now = nabs.call("GET", "/manufacturing/machine-groups")
-    groups = [{key: value for key, value in one.items() if key != "standstills"} for one in now["groups"]]
-    named = [one | ({"units": [{"id": machine, "name": "CNC-Drehen 1"}]} if one["id"] == group else {}) for one in groups]
-    gap("P1 single machines in a group", ("PUT", "/manufacturing/machine-groups", {
-        "expected_revision": now["revision"], "gap_days": now["gap_days"], "groups": named}))
-    gap("P1 which machine works on the step", ("PUT", f"{path}/{turning}/begun", {"begun": True, "day": today, "machine_id": machine}))
-    first_time = worker.ask("POST", time, minutes(900, "CNC-Drehen 1, 15 Stunden"))
-    gap(f"P1 one person, three machines, 15 hours each (the first: {first_time[0]})", ("POST", time, minutes(900, "CNC-Drehen 2, 15 Stunden")), worker)
+    gap("P1 a machine reports what it did", ("PUT", f"/manufacturing/machine-reports/{uuid.uuid4()}", report("run", "02:12", "03:25", good=40, scrap=2)))
+    gap("P1 a machine reports that it stood", ("PUT", f"/manufacturing/machine-reports/{uuid.uuid4()}", report("standstill", "03:40", "03:55")))
     gap("P1 a step is interrupted", ("PUT", f"{path}/{turning}/interrupted", {"at": f"{today}T10:00:00Z", "reason": "Schichtende"}))
-    gap("P1 good pieces and scrap of a step", ("PUT", f"{path}/{first}/done", {"done": True, "good": 97, "scrap": 3}))
     standstills = f"/manufacturing/machine-groups/{group}/standstills/"
     gap("P1 a standstill from 10:12 to 11:25", ("PUT", standstills + str(uuid.uuid4()), {
         "since": f"{today}T10:12:00Z", "ended": f"{today}T11:25:00Z", "reason": "Werkzeugbruch"}))
     gap("P1 which machine stands", ("PUT", standstills + str(uuid.uuid4()), {"reason": "Werkzeugbruch", "ended": today, "machine_id": second}))
     later = steps[-1]["id"]
     nabs.call("PUT", f"{path}/{later}/done", {"done": True})
-    nabs.call("POST", time, minutes(480, "ein Tag für zehn Minuten Messen"))
     gap("P2 NABS doubts a last step that is done before the others", ("GET", "/workspace/order-checks"),
         fine=lambda status, answer: status == 200 and any(one["order_id"] == sales for one in answer["items"]))
     held = job()
     print("\nWhat a step shows:", sorted({key for step in held["steps"] for key in step}))
     print("What an order shows:", sorted(held))
-    gap("P2 rework: a person on the shop floor asks for a batch", ("POST", f"{path}/{turning}/rework", {"pieces": 3, "reason": "Maß"}), worker)
+    gap("P2 rework: a person on the shop floor asks for a batch", ("POST", f"{path}/{turning}/rework", {"pieces": 3, "reason": "Maß"}))
     gap("P2 the queue in front of a group", ("GET", f"/manufacturing/machine-groups/{group}/queue"))
     gap("P2 a trial with one machine less", ("POST", "/manufacturing/workload:try", {
         "standstills": [{"group_id": group, "machines": 1, "since": today, "until": str(shop.today() + datetime.timedelta(7))}]}))

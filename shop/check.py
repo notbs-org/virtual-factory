@@ -8,7 +8,8 @@ import json
 import sqlite3
 import sys
 
-from shop.connector import Connector, blank, name_id, number
+from shop.simulation import MINUTE
+from shop.connector import Connector, blank, name_id, number, report_id, utc
 
 
 def events(journal):
@@ -33,25 +34,29 @@ def check(path):
         if status in ("open", "refused"):
             wrong.append(f"{count} reports {kind} are {status}")
     load = {job["id"]: job for job in nabs.call("GET", "/manufacturing/workload?weeks=1")["jobs"]}
-    total = {kind: collections.Counter() for kind in ("pieces", "scrap", "time")}
-    for kind, field in (("pieces", "quantity"), ("scrap", "quantity"), ("time", "minutes")):
-        for one in told[kind]:
-            total[kind][one["job"]] += one[field]
-
-    on_step = collections.defaultdict(collections.Counter)
-    for one in told["time"]:
-        on_step[one["job"]][one["step"]] += one["minutes"]
+    pieces, machines, on_step = collections.Counter(), collections.defaultdict(dict), collections.defaultdict(collections.Counter)
+    for one in told["pieces"]:
+        pieces[one["job"]] += one["quantity"]
+    for one in told["works"] + told["time"]:  # the end takes the place of the beginning
+        if one["status"] == "sent":
+            began, end = connector.moment(one["since"]), one.get("minutes")
+            machines[one["sales"]][report_id(one)] = [one["machine"], one["phase"], utc(began)] + (
+                [None, 0, 0] if end is None else [utc(began + end * MINUTE), one["good"], one["scrapped"]])
+            if end is not None:
+                on_step[one["job"], one["step"]] += collections.Counter({f"{one['phase']}_minutes": end, "good": one["good"], "scrap": one["scrapped"]})
 
     def order(job):
         key, name = job["id"], job["number"]
         held = nabs.call("GET", f"/manufacturing/assembly-orders/{key}")
-        same(f"finished pieces: {name}", total["pieces"][key], number(held["completed"]))
-        if connector.people:
-            spent = nabs.call("GET", f"/workspace/working-time/records/sales_order/{job['sales']}")
-            same(f"minutes: {name}", total["time"][key], spent["minutes"])
-            steps = {step["id"]: step["minutes"] for step in spent["steps"]}
-            for step, minutes in on_step[key].items():
-                same(f"minutes of a step: {name} {step}", minutes, steps.get(step, 0))
+        same(f"finished pieces: {name}", pieces[key], number(held["completed"]))
+        same(f"machine reports: {name}", machines[job["sales"]], {one["id"]: [
+            one["machine_id"], one["kind"], one["from"], one.get("to"), one.get("good", 0), one.get("scrap", 0)]
+            for one in nabs.call("GET", f"/manufacturing/machine-reports?order_id={job['sales']}")["items"]})
+        same(f"working time of people: {name}", 0, nabs.call("GET", f"/workspace/working-time/records/sales_order/{job['sales']}")["minutes"])
+        for step in nabs.call("GET", f"/manufacturing/workload/orders/{job['sales']}/steps")["steps"]:
+            if (key, step["id"]) in on_step and not step["machine"]["running"]:
+                same(f"minutes and pieces of a step: {name} {step['title']}", dict(on_step[key, step["id"]]),
+                     {what: count for what, count in step["machine"].items() if what != "running" and (what in on_step[key, step["id"]] or count)})
         if job["sales"] in load and job["steps"]:
             steps = {step["id"]: step for step in load[job["sales"]]["steps"]}
             for own in job["steps"]:

@@ -19,10 +19,8 @@ reports what happens. [What it was tested with](../docs/workshop.md) ·
 
 **Only with a company that has nothing but test data:** it creates orders, purchases and stock movements all day.
 
-1. In NABS, create a role with the permissions below and an API access with it. Fill `.env` (see `.env.example`) with that access.
-   For the times of the machines, create one more access per machine with the role *Werkstatt* and put them into a file
-   `[{"client_id": "…", "client_secret": "…"}, …]`, 36 in the order of `GROUPS` in `tests/workshop.py`. Name the file in
-   `SHOP_MACHINES`. Without it, times stay in the journal, because NABS has time of people only.
+1. NABS 2026.12.31.3 or newer. Create a role with the permissions below and one API access with it: it reports for all 36 machines.
+   Fill `.env` (see `.env.example`) with that access.
 2. `docker compose -f compose.shop.yaml up -d --build`, then open <http://127.0.0.1:8095/>.
 
 Without Docker, with Python 3.11 or newer and the npm package `three` 0.188.0 unpacked somewhere:
@@ -33,6 +31,7 @@ SHOP_THREE=/path/to/three python3 -m shop          # --weeks-back 3 begins three
 ```
 
 Keep the journal (`shop.db`, in Docker the volume `state`) and the API access: the reports are repeatable only with both.
+A journal from before 2026.12.31.3 does not fit any more; begin with a new one.
 Stop and start whenever you like. The shop makes up for the time it was away.
 
 <details><summary>Permissions</summary>
@@ -44,7 +43,7 @@ Stop and start whenever you like. The shop makes up for the time it was away.
 `master-data.article-commercial.write`, `master-data.article-unit-roles.write`, `master-data.article.read`,
 `master-data.article.register`, `master-data.company-profile.read`, `master-data.partner.read`, `master-data.purchase-price.read`,
 `procurement.purchase-order.draft.write`, `procurement.purchase-order.issue`, `procurement.purchase-order.read`,
-`registry.working-time.read`, `registry.working-time.record`, `sales.calculation.read`, `sales.calculation.write`,
+`registry.working-time.read` (only for `shop.check`), `sales.calculation.read`, `sales.calculation.write`,
 `sales.order.confirm`, `sales.order.draft.create`, `sales.order.read`, `sales.quotation.convert`, `sales.quotation.draft.write`,
 `sales.quotation.issue`, `sales.quotation.read`, `sales.quotation.record-decision`
 
@@ -66,7 +65,7 @@ booked, and new orders and deliveries of that day are missing. The shop itself g
   lists what was refused and takes the warning away. In Docker:
   `docker compose -f compose.shop.yaml exec shop python -m shop --journal /state/shop.db --settled`.
 - **"gleich" on the page** means pieces and work steps at the last comparison, with nothing refused or on its way. `shop.check`
-  compares everything, times and shipments too.
+  compares everything, machine reports and shipments too.
 - **Somebody reports by hand in NABS:** the shop does not overwrite it. The page counts it under differences.
 
 ## Test

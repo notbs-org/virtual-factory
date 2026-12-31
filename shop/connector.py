@@ -10,7 +10,6 @@ import datetime
 import decimal
 import json
 import os
-import pathlib
 import sqlite3
 import threading
 import time
@@ -155,6 +154,11 @@ class Journal:
         return self.db.execute("SELECT id, chain, kind, event FROM reports WHERE id IN "
                                "(SELECT min(id) FROM reports WHERE status = 'open' GROUP BY chain) ORDER BY id").fetchall()
 
+    def busy(self):
+        """Orders and the like with something still to report."""
+        return {name for row in self.db.execute("SELECT DISTINCT chain, json_extract(event, '$.job') FROM reports WHERE status = 'open'")
+                for name in row}
+
     def tried(self, report, note):
         """Counts a refusal; how many there were."""
         return self.db.execute("UPDATE reports SET tries = tries + 1, note = ? WHERE id = ? RETURNING tries", [note, report]).fetchall()[0][0]
@@ -177,6 +181,8 @@ class Journal:
 
 def chain(event):
     """Reports of one order, machine or delivery go out one after the other; those of different ones side by side."""
+    if event["kind"] in ("works", "time"):  # NABS takes the next work of a machine only after the end of the one before
+        return event["machine"]
     return event.get("job") or event.get("key") or event.get("purchase") or event.get("standstill") or event["kind"]
 
 
@@ -186,12 +192,9 @@ class Connector:
     def __init__(self, env=os.environ):
         self.nabs = Nabs(env)
         self.zone = zoneinfo.ZoneInfo(env.get("SHOP_ZONE", "Europe/Berlin"))
-        path = env.get("SHOP_MACHINES")  # [{"client_id": …, "client_secret": …}, …], one access per machine
-        clients = json.loads(pathlib.Path(path).read_text()) if path else []
-        names = [f"{group} {n + 1}" for group, facts in GROUPS.items() for n in range(facts[0])]
-        self.machines = {name_id("machine", group, n): (group, n) for group, facts in GROUPS.items() for n in range(facts[0])}
-        self.names = dict(zip(self.machines, names))
-        self.people = {machine: Nabs(env, client) for machine, client in zip(self.machines, clients)}
+        self.units = {group: [{"id": name_id("machine", group, n), "name": f"{group} {n + 1}"} for n in range(facts[0])]
+                      for group, facts in GROUPS.items()}
+        self.names = {unit["id"]: unit["name"] for units in self.units.values() for unit in units}
         self.stock_lock = threading.Lock()  # a count of stock is read, then written
         self.customers = self.supplier = None
 
@@ -239,6 +242,18 @@ class Connector:
                 if status >= 300 and not bought(self.nabs.call("GET", f"/articles:find-by-sku?sku={raw}")):
                     raise Refused(f"{status} {Nabs.reason(answer)}")
         return {blank(sku): self.in_stock(blank(sku)) for sku in PARTS}
+
+    def name_machines(self):
+        """The machines of our groups by name, so that each can report. A person may have taken one away or named it otherwise."""
+        now = self.nabs.call("GET", "/manufacturing/machine-groups")
+        groups, missing = [{key: value for key, value in group.items() if key != "standstills"} for group in now["groups"]], False
+        for group in groups:
+            units = self.units.get(group["name"], [])[:group["machines"]]
+            if {unit["id"] for unit in units} - {unit["id"] for unit in group.get("units", [])}:
+                group["units"], missing = units, True
+        if missing:
+            self.nabs.call("PUT", "/manufacturing/machine-groups", {
+                "expected_revision": now["revision"], "gap_days": now["gap_days"], "groups": groups})
 
     def in_stock(self, sku):
         status, answer = self.nabs.ask("GET", f"/inventory/article-stock?sku={sku}")
@@ -402,19 +417,23 @@ class Connector:
                    f"Ausschuss {event['number']}: {event['title']}"[:200])
 
     def time(self, event):
-        """NABS has time of people only. With an access of its own each machine is such a person; without, the journal keeps it."""
-        if event["machine"] not in self.people:
+        """A machine set up or ran, with what it made."""
+        return self.works(event, {"to": utc(self.moment(event["since"]) + event["minutes"] * simulation.MINUTE)} | (
+            {"good": event["good"], "scrap": event["scrapped"]} if event["phase"] == "run" else {}))
+
+    def works(self, event, end=None):
+        """A machine sets up or runs from now on. The first such report begins the step in NABS."""
+        status, answer = self.nabs.ask("PUT", f"/manufacturing/machine-reports/{report_id(event)}", {
+            "machine_id": event["machine"], "kind": event["phase"], "from": utc(self.moment(event["since"])),
+            "step": {"order_id": event["sales"], "step_id": event["step"]}} | (end or {}))
+        if status == 404 and answer.get("code") == "no_such_step":  # the office has removed it meanwhile; the journal keeps it
             return "kept"
-        kind = "Rüsten" if event["phase"] == "setup" else "Fertigen"
-        entry = {"id": name_id(event["step"], event["machine"], event["at"], event["phase"]), "day": event["day"], "minutes": event["minutes"],
-                 "note": f"{event['title']} · {self.names[event['machine']]} · {kind}"[:200]}
-        order = {"kind": "sales_order", "id": event["sales"]}
-        person = self.people[event["machine"]]
-        status, answer = person.ask("POST", "/workspace/working-time", entry | {"subject": order | {"step": event["step"]}})
-        if status in (404, 422):  # the office has removed the step meanwhile, or the reason is another one, which comes again
-            status, answer = person.ask("POST", "/workspace/working-time", entry | {"subject": order})
         if status >= 300:
             raise Refused(f"{status} {Nabs.reason(answer)}")
+
+    def moment(self, text):
+        """A time of the shop, which has the clock of its place."""
+        return simulation.moment(text).replace(tzinfo=self.zone).astimezone(datetime.timezone.utc)
 
     def stands(self, event):
         self.standstill(event, {"reason": f"{self.names[event['machine']]}: {event['reason']}"[:80]} | (
@@ -430,6 +449,14 @@ class Connector:
 
     def send(self, kind, event):
         return getattr(self, kind)(event)
+
+
+def utc(moment):
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def report_id(event):
+    return name_id("machine report", event["step"], event["machine"], event["since"])
 
 
 def belongs(step, job, assembly):
@@ -462,7 +489,7 @@ class Factory:
         self.pool = concurrent.futures.ThreadPoolExecutor(SENDERS)
         self.sending, self.later = {}, {}  # chain -> (report, future), chain -> (when to try again)
         self.away, self.pulled, self.looking, self.checked = None, 0, None, 0
-        self.on_change = lambda: None
+        self.on_change, self.named = lambda: None, False
 
     # ---- reports ----
 
@@ -659,7 +686,7 @@ class Factory:
     def pull(self, wait=False):
         """Look at NABS every minute; the shop does not wait for it."""
         if self.looking is None and (wait or time.time() - self.pulled >= PULL):
-            self.reported = {name for _, name, _, _ in self.journal.waiting()}
+            self.reported = self.journal.busy()
             self.pulled, self.looking = time.time(), self.looker.submit(self.look)
         if self.looking and (wait or self.looking.done()):
             looking, self.looking = self.looking, None
@@ -671,7 +698,7 @@ class Factory:
                 return False
             self.is_away(None)
             self.shop.events = []
-            self.take(seen, self.reported | {name for _, name, _, _ in self.journal.waiting()})
+            self.take(seen, self.reported | self.journal.busy())
             self.checked = time.time()
             self.save(self.shop.events)
             return True
@@ -680,15 +707,19 @@ class Factory:
 
     def tick(self):
         """One round. True while the shop is behind the clock."""
-        if not self.shop.state["opening"]:
+        if not self.named:
             try:
-                opening = self.connector.prepare()
-            except Away as error:
+                if not self.shop.state["opening"]:
+                    self.shop.state["opening"] = self.connector.prepare()
+                    self.save()
+                self.connector.name_machines()
+            except (Away, Refused) as error:
+                if not self.shop.state["opening"] and isinstance(error, Refused):
+                    raise
                 self.is_away(str(error))
                 time.sleep(2)
                 return True
-            self.shop.state["opening"] = opening
-            self.save()
+            self.named = True
         behind = self.clock() - self.shop.now
         if behind <= DOWN:
             self.pump()

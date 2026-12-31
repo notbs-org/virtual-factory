@@ -6,11 +6,9 @@ services:
       dockerfile: shop/Dockerfile
     env_file: .env
     environment:
-      SHOP_MACHINES: ${SHOP_MACHINES:+/access/machines.json}
       SSL_CERT_FILE: ${SSL_CERT_FILE:+/access/ca.pem}
     volumes:
       - state:/state
-      - ${SHOP_MACHINES:-/dev/null}:/access/machines.json:ro
       - ${SSL_CERT_FILE:-/dev/null}:/access/ca.pem:ro
     init: true
     restart: unless-stopped

@@ -170,7 +170,7 @@ class Shop:
             job["status"], job["since"] = "outside", text(self.now)
             job["back"] = str(later(self.shift()[0], own["days"] + late))
             own["begun"] = True
-            self.happens("begun", job=job["id"], step=own["id"], machine=None)
+            self.happens("begun", job=job["id"], step=own["id"])
         else:
             job["status"], job["since"] = "waiting", text(self.now)
 
@@ -252,6 +252,9 @@ class Shop:
             elif own["spent"]:
                 self.happens("resumed", machine=machine["id"], job=own["job"], step=own["step"])
             self.now_is(machine, status)
+        if not own["phase"]:
+            own["from"] = text(self.now)
+            self.happens("works", job=own["job"], step=own["step"], machine=machine["id"], phase=status, since=own["from"])
         machine["minutes"][status] += 1
         own["spent"] += 1
         own["phase"] += 1
@@ -269,13 +272,11 @@ class Shop:
         setup = max(1, round(own["setup"] * dice.lognormvariate(0, 0.25)))
         piece = max(0.01, own["piece"]) * max(0.8, dice.gauss(1.03, 0.08))
         fails = dice.expovariate(1 / BETWEEN_BREAKDOWNS) if GROUPS[machine["group"]][2] else math.inf
-        machine["work"] = {"job": job["id"], "step": own["id"], "pieces": pieces, "good": 0, "scrap": 0, "rework": 0,
+        machine["work"] = {"job": job["id"], "step": own["id"], "pieces": pieces, "good": 0, "scrap": 0, "rework": 0, "told": [0, 0],
                            "setup_left": setup, "piece": piece, "ready": 0.0, "spent": 0, "phase": 0,
                            "fails": int(fails) if fails < setup + piece * pieces else None}
         job["status"], job["since"], job["machine"] = "working", text(self.now), machine["id"]
-        if not own["begun"]:
-            own["begun"] = True
-            self.happens("begun", job=job["id"], step=own["id"], machine=machine["id"])
+        own["begun"] = True
         return machine["work"]
 
     def make(self, machine, own):
@@ -300,13 +301,15 @@ class Shop:
             self.done(job, own)
 
     def phase_ends(self, machine, why):
-        """The time since the last report belongs to setup or to run; a reason means that the work is interrupted."""
+        """The time and the pieces since the last report belong to setup or to run; a reason means that the work is interrupted."""
         own = machine["work"]
         if not own:
             return
         if own["phase"]:
+            good, scrap = own["good"] - own["told"][0], own["scrap"] - own["told"][1]
             self.happens("time", job=own["job"], step=own["step"], machine=machine["id"], phase=machine["status"],
-                         minutes=own["phase"], day=str(self.shift()[0]))
+                         since=own["from"], minutes=own["phase"], good=good, scrapped=scrap)
+            own["told"] = [own["good"], own["scrap"]]
             alone = machine["status"] == "run" and GROUPS[machine["group"]][2]
             self.state["totals"]["person_minutes"] += own["phase"] * (ATTENDED if alone else 1)
             step = next(one for one in self.state["jobs"][own["job"]]["steps"] if one["id"] == own["step"])

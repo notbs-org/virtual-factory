@@ -1,6 +1,6 @@
 # The permanent workshop: what works, what is missing, where it could go
 
-As of 2026-12-31, with 2026.12.31.1; .2 changed nothing the shop uses. How to run it: [shop/README.md](../shop/README.md). What NABS lacks:
+As of 2026-12-31, with 2026.12.31.3. How to run it: [shop/README.md](../shop/README.md). What NABS lacks:
 [workshop-requirements.md](workshop-requirements.md). All companies, orders and people are invented; the tests ran against a
 throwaway installation. Neither the public demo nor the productive server was touched.
 
@@ -23,13 +23,13 @@ hand its events to the same journal; the simulation takes that place today.
 
 | Function | State |
 |---|---|
-| Unique ID per machine and bench | In the journal; NABS knows only the group and gets the name in texts |
+| Unique ID per machine and bench | Yes, NABS has them by name in their group |
 | Machine – customer order – assembly order – step | Yes |
 | Begin and end of a step | Yes |
-| Interruption and going on | Journal only, NABS has no place for it |
-| Actual setup and run time | Yes, on the work step; setup and run apart only in the note |
-| Good pieces | Per order, as completions. Per step only in the journal |
-| Scrap | As a stock correction with a reason, and a remake batch as additional steps |
+| Interruption and going on | The machine report ends and another begins; the reason stays in the journal |
+| Actual setup and run time | Yes, as machine reports on the work step, setup and run apart; nobody's working time |
+| Good pieces | Per order, as completions; per step with the machine reports |
+| Scrap | At the step with the machine reports, as a stock correction with a reason, and a remake batch as additional steps |
 | Standstill with cause | Yes, in whole days. By the minute in the journal |
 | Plans changed in NABS | Quantity, date, cancellation, steps, `start` of a step, hours and second shifts, orders entered by the office |
 | Outage of network or server | The shop goes on, reports wait in order and follow |
@@ -43,11 +43,12 @@ Missing: a machine that is not simulated, and everything in the list of requirem
 
 | Test | Result |
 |---|---|
-| `shop.test_simulation`, without NABS | 10 of 10: four weeks give the same events and the same state after any restart; at least 330 orders; pieces, scrap and minutes add up; one machine does one job at a time |
+| `shop.test_simulation`, without NABS | 11 of 11: four weeks give the same events and the same state after any restart; at least 330 orders; pieces, scrap and minutes add up; one machine does one job at a time, and its reports do not overlap |
 | `shop.trouble` on 2026.12.30.12: three weeks in 309 seconds | **346 orders, killed 32 times, NABS away 22 times.** Of 18,688 requests 580 got a 503, 535 were booked but the answer was lost, 423 met a server that was away. Result: **no booking lost, none twice.** Equal in both systems: finished pieces, minutes and shipments of 346 orders, begin and end of 894 steps, minutes of 871 steps, 13 raw parts, 19 groups. No report was refused |
 | The same with another seed on 2026.12.30.14 | 324 orders, killed 29 times, NABS away 24 times, no difference |
 | The same with another seed on 2026.12.30.11 | 346 orders, killed 31 times, NABS away 28 times, no difference |
 | `shop.changes`: people change the plan in NABS | 10 of 10: a step set to today comes first, one set to a later day waits, a step is added and another removed, second shift, fewer pieces, cancelled order, a wrong "done" is shown as a difference and disappears when taken back, an order entered by the office |
+| Three weeks caught up on 2026.12.31.3, with one access for all machines | 256 orders, about 1,800 machine reports, each compared by machine, begin, end, good pieces and scrap; no report refused, no difference, no working time of people |
 | Real time, NABS switched off for a minute | The hall goes on and says so, the questions answer 503, and the reports follow |
 | The page when NABS refuses, on 2026.12.30.14: times of one machine refused on purpose | It says so in red from the third refusal on; "gleich" only after a comparison with nothing refused or open. No internal address of NABS in what the browser gets |
 | Time lapse of the next working day | From a Saturday it shows Monday, framed and labelled; it has no access to NABS or the journal, and the shop goes on beside it |
