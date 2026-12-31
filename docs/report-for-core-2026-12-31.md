@@ -1,19 +1,18 @@
 # For the Core: what the workshop still needs
 
-31 December 2026, tested on 2026.12.31.3 (core `cc2faf5`, ui `b94b48b`) and again on 2026.12.31.5 (core `389248e`, ui `3f6be78`): points 1, 2, 3 and 5 are still open, and nothing changed in the browser for 4. Written for whoever builds it. Every request with its answer is in
+31 December 2026, tested on 2026.12.31.6 (core `58d7cd7`, ui `3f6be78`); the browser was last looked at on 2026.12.31.3 and has not changed for the workshop since. Written for whoever builds it. Every request with its answer is in
 [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
-**In one sentence:** machines report their setup and run time since 2026.12.31.3, and it works; what is left is one small error, and the standstill by the minute.
+**In one sentence:** machines report their setup and run time since 2026.12.31.3, and it works; what is left first is the standstill by the minute.
 
 | | What | Who | Priority |
 |---|---|---|---|
-| 1 | [A beginning that arrives late opens a finished report again](#1-a-beginning-that-arrives-late) | Core | **P1, small** |
-| 2 | [Standstills by the minute, for one machine, with a reason](#2-standstills-by-the-minute) | Core, then UI | **P1** |
-| 3 | [Queue, rework, trial with a broken machine](#3-smaller-points) | Core | P2 |
-| 4 | [Machine reports in the browser](#4-in-the-browser): a chart of the day, corrections | UI | P2 |
-| 5 | Utilization, availability and OEE per group | Core | P3, after 2 |
+| 1 | [Standstills by the minute, for one machine, with a reason](#1-standstills-by-the-minute) | Core, then UI | **P1** |
+| 2 | [Queue, rework, trial with a broken machine](#2-smaller-points) | Core | P2 |
+| 3 | [Machine reports in the browser](#3-in-the-browser): a chart of the day, corrections | UI | P2 |
+| 4 | Utilization, availability and OEE per group | Core | P3, after 1 |
 
-Solved since the last report: machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
+Solved since the last report: a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
 (2026.12.31.1). Machine reports are missing in the release notes of 2026.12.31.3. The plan of the day after midnight can only be tested between 0 and 1 o'clock.
 
 ## What we found in 2026.12.31.3
@@ -29,24 +28,12 @@ Solved since the last report: machine reports (#1137, ui #957), own time mistake
 | A company without named machines | **Yes**, groups without names look as before |
 | The workshop with one access instead of 36 | **Yes**, three weeks, 256 orders, `shop.check` finds no difference |
 
-Also right: a correction keeps what was said before, and the sums follow; from = to counts nothing; an unknown machine and an unknown step get 404, each with a
+Also right: a beginning that arrives after the end changes nothing, even eight times at once or after a correction (2026.12.31.6); a correction keeps what was said before, and the sums follow; from = to counts nothing; an unknown machine and an unknown step get 404, each with a
 code of its own; the future is refused; the role *Werkstatt* may report; a report can be ended after its order was cancelled. In the browser: "5 von 5 in Betrieb" at
 the group, each machine with its order and since when, and at the step "Maschine: 0:08 h gerüstet, 2:44 h gelaufen · 109 gut · 1 Ausschuss". The names of
 machines stay when a person edits their group.
 
-## 1. A beginning that arrives late
-
-- **Done:** report "runs since 3:00" without `to`; end it with `to` 4:00; send the first one again, as a program does whose answer got lost.
-- **Expected:** the report stays finished.
-- **Happened:** 200, `to` is gone, the machine "runs" since 3:00, its minutes grow with every hour, and its next report gets 409 `machine_busy`. The history keeps
-  the end, but nobody looks there. It happens only while nothing later is reported for this machine; after that, 409 protects it.
-- **Proposal:** a report without `to` does not change one that has a `to` if machine, kind, `from` and step are the same: 200 with the finished report. Whoever
-  really wants to open it again reports a new one.
-- **Done when** the three requests above leave the report finished and the next one of the machine is taken.
-
-Our shop sends the reports of one machine one after the other, so it does not run into this.
-
-## 2. Standstills by the minute
+## 1. Standstills by the minute
 
 **Today** `PUT …/machine-groups/{group}/standstills/{id}` takes days and a number of machines. A repair of one hour takes a whole day from the group, and which
 machine stands is only in the text of the reason. The shop reports it that way until there is something better.
@@ -64,7 +51,7 @@ PUT /v1/manufacturing/machine-reports/{id}
 - While it goes on, the workload counts with one machine less, as with a standstill of the group today; for a day that is known in advance the form for the group stays.
 - **Done when** a standstill from 10:12 to 11:25 takes 73 minutes from the group, not a day, and the machine shows its reason in the browser.
 
-## 3. Smaller points
+## 2. Smaller points
 
 | | Today | Done when |
 |---|---|---|
@@ -72,7 +59,7 @@ PUT /v1/manufacturing/machine-reports/{id}
 | Rework | Only the office can add steps for missing pieces, by writing all steps anew | The role *Werkstatt* asks for a batch with pieces and reason; the office sees it marked as rework |
 | Trial with a broken machine | `workload:try` takes hours, not a standstill | It takes the same `standstills` as the real thing |
 
-## 4. In the browser
+## 3. In the browser
 
 - **A chart of the day:** one line per machine with setup, run and gaps shows at one look where time was lost. The chart of the workload shows what is planned per
   week, nothing of what happened. The data is there: `GET /v1/manufacturing/machine-reports?machine_id=`.
