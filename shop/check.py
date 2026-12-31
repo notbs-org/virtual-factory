@@ -45,6 +45,12 @@ def check(path):
             if end is not None:
                 on_step[one["job"], one["step"]] += collections.Counter({f"{one['phase']}_minutes": end, "good": one["good"], "scrap": one["scrapped"]})
 
+    stood = collections.defaultdict(dict)
+    for one in told["stops"] + told["stopped"]:
+        if one["status"] == "sent":
+            began, end = connector.moment(one["since"]), one.get("minutes")
+            stood[one["machine"]][report_id(one)] = [utc(began), None if end is None else utc(began + end * MINUTE), one["reason"]]
+
     people, by_step = collections.Counter(), collections.defaultdict(collections.Counter)
     for one in told["time"]:  # of a journal from before machines reported themselves
         if one["status"] == "sent":
@@ -105,7 +111,10 @@ def check(path):
             list(pool.map(do, many))
     def machine(one):
         """Nothing overlaps on this machine, and nobody else reports for it."""
-        items, _ = reports(f"machine_id={one['id']}")
+        items, more = reports(f"machine_id={one['id']}")
+        held = {report["id"]: [report["from"], report.get("to"), report["reason"]] for report in items if report["kind"] == "standstill"}
+        same(f"standstills: {one['name']}", {key: own for key, own in stood[one["id"]].items() if key in held or not more}, held)
+        in_nabs.update({report["id"]: report for report in items if report["id"] in stood[one["id"]]})
         both = {report["id"]: report for report in in_nabs.values() if report["machine_id"] == one["id"]} | {report["id"]: report for report in items}
         ours = sorted((report["from"], report.get("to") or "9999") for report in both.values() if report.get("to") != report["from"])
         same(f"overlaps: {one['name']}", 0, sum(begins < before[1] for before, (begins, _) in zip(ours, ours[1:])))
@@ -117,9 +126,11 @@ def check(path):
         if group["name"] in connector.units:
             same(f"machines of a group: {group['name']}", sorted(unit["id"] for unit in connector.units[group["name"]]),
                  sorted(unit["id"] for unit in group.get("units", [])))
-    down = collections.Counter(one["group"] for one in state["machines"] if one["down"])
+    down = {one["id"] for one in state["machines"] if one["down"] and one["down"].get("from")}
     for group in nabs.call("GET", "/manufacturing/workload?weeks=1")["groups"]:
-        same(f"standstills: {group['name']}", down[group["name"]], sum(one["machines"] for one in group.get("standstills", [])))
+        units = {unit["id"]: (unit.get("now") or {}).get("kind") for unit in group.get("units", [])}
+        same(f"standing now: {group['name']}", down & set(units), {unit for unit, kind in units.items() if kind == "standstill"})
+        same(f"standstills of the whole group: {group['name']}", 0, len(group.get("standstills", [])))
     for note, count in journal.execute("SELECT note, count(*) FROM reports WHERE status = 'kept' AND note IS NOT NULL GROUP BY note"):
         counted[f"report only in the journal ({note})"] = count
     return wrong, counted

@@ -630,7 +630,25 @@ What we noticed beyond that: NABS does not know when people work, so a standstil
 takes seven of today. With [shifts](report-for-core-2026-12-31.md#1-shifts) both would be right. And if the office enters one machine of a group as standing while *another* one
 reports 73 minutes itself, only the larger loss counts, because the office does not say which machine it means.
 
-The full round (workshop, full shop, role "Workshop", the 18 cases) is still running.
+### The workshop reports its standstills itself
+
+Every breakdown is now a report of the machine, by the minute and with its reason, instead of whole days for the group.
+
+| Test | Result |
+|---|---|
+| A running shop is changed over in the middle of a breakdown | The standstill of the group ends, the machine reports the rest; 269 orders, each standstill compared by beginning, end and reason, no difference |
+| The version of the pilot (`933cd5c`), changed over in a breakdown, back and forward again | 355 orders, no difference; both standstills that were going on are ended for the group, and the machines reported the rest |
+| Going back while a machine is broken | Does not work: the old version stops with an error, the journal stays whole, and the new version goes on with it. [Go back](../shop/README.md#coming-from-an-earlier-version) when none is broken |
+| Four weeks while everything goes wrong | 458 orders, 5,749 machine reports about work, 38 standstills with 152 hours; killed 49 times, NABS away 35 times. Of 28,737 requests 870 got a 503, 867 were booked but the answer was lost, 503 met a server that was away. No report refused, no difference |
+| Browser at 1440 and 390 px: machine, time lapse, all five questions | Works, axe finds nothing |
+| People change the plan in NABS (`shop.changes`) | 10 of 10 |
+
+### The rest of the round
+
+Three weeks of the shop as it was before, 281 orders, no difference. All 18 cases with the assembly lines and the bridge pass. The full shop, the role "Workshop" and mistakes with time are as before.
+`shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
+
+One thing is lost: the standstill of a group can say until when it will probably last, the report of a machine cannot. A repair until Friday is missing in the plan of today only.
 
 Still to be tested: the plan after midnight.
 

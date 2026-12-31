@@ -30,7 +30,7 @@ hand its events to the same journal; the simulation takes that place today.
 | Actual setup and run time | Yes, as machine reports on the work step, setup and run apart; nobody's working time |
 | Good pieces | Per order, as completions; per step with the machine reports |
 | Scrap | At the step with the machine reports, as a stock correction with a reason, and a remake batch as additional steps |
-| Standstill with cause | Yes, in whole days. By the minute in the journal |
+| Standstill with cause | Yes, by the minute and for the machine itself; it ends with the shift and begins again with the next one |
 | Plans changed in NABS | Quantity, date, cancellation, steps, `start` of a step, hours and second shifts, orders entered by the office |
 | Outage of network or server | The shop goes on, reports wait in order and follow |
 | Restart | State and reports in one SQLite transaction; goes on where it stopped and makes up for the time |
@@ -49,6 +49,7 @@ Missing: a machine that is not simulated, and everything in the list of requirem
 | The same with another seed on 2026.12.30.11 | 346 orders, killed 31 times, NABS away 28 times, no difference |
 | `shop.changes`: people change the plan in NABS | 10 of 10: a step set to today comes first, one set to a later day waits, a step is added and another removed, second shift, fewer pieces, cancelled order, a wrong "done" is shown as a difference and disappears when taken back, an order entered by the office |
 | `shop.trouble` on 2026.12.31.3, four weeks | 458 orders, 5,716 machine reports, 26 breakdowns, 596 scrapped pieces; killed 52 times, NABS away 36 times. Of 29,463 requests 832 got a 503, 895 were booked but the answer was lost, 695 met a server that was away. No report refused, none lost, none twice, no difference |
+| `shop.trouble` on 2026.12.31.7, four weeks, with standstills by the minute | 458 orders, 5,749 machine reports about work, 38 standstills with 152 hours; killed 49 times, NABS away 35 times. Of 28,737 requests 870 got a 503, 867 were booked but the answer was lost, 503 met a server that was away. No report refused, no difference |
 | Three weeks caught up on 2026.12.31.3, with one access for all machines | 256 orders, about 1,800 machine reports, each compared by machine, begin, end, good pieces and scrap; no report refused, no difference, no working time of people |
 | Real time, NABS switched off for a minute | The hall goes on and says so, the questions answer 503, and the reports follow |
 | The page when NABS refuses, on 2026.12.30.14: times of one machine refused on purpose | It says so in red from the third refusal on; "gleich" only after a comparison with nothing refused or open. No internal address of NABS in what the browser gets |

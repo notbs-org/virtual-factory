@@ -224,17 +224,21 @@ class Shop:
     def work(self, machine, is_open):
         own, down = machine["work"], machine["down"]
         if not is_open:
+            if down and down.get("from"):  # still broken, but nobody misses it at night
+                self.stopped(machine)
             if machine["status"] not in ("closed", "down"):
                 self.phase_ends(machine, "Schichtende")
                 self.now_is(machine, "closed")
             return
         machine["minutes"]["open"] += 1
         if down:
+            if not down.get("from"):
+                self.stops(machine)
             down["left"] -= 1
             machine["minutes"]["down"] += 1
             if down["left"] > 0:
                 return
-            self.happens("runs", machine=machine["id"], group=machine["group"], standstill=down["id"], since=down["since"])
+            self.stopped(machine)
             machine["down"] = None
         if not own:
             waiting = self.queue(machine["group"])
@@ -265,9 +269,12 @@ class Shop:
 
     def adopt(self):
         """Work of a journal from before machines reported to NABS goes on. What was reported as time of a person stays that; the
-        phase that is not over yet was not reported at all, so the machine reports it from its beginning."""
+        phase that is not over yet was not reported at all, so the machine reports it from its beginning. A standstill that was
+        reported for the group ends there, and the machine reports the rest itself."""
         self.events = []
         for machine in self.state["machines"]:
+            if machine["down"] and "id" in machine["down"]:
+                self.happens("runs", group=machine["group"], standstill=machine["down"].pop("id"), since=machine["down"]["since"])
             own = machine["work"]
             if not own or "from" in own:
                 continue
@@ -353,11 +360,19 @@ class Shop:
         dice = self.chance("repair", own["step"])
         self.phase_ends(machine, "Störung")
         own["fails"] = None
-        machine["down"] = {"id": name_id("standstill", own["step"]), "since": text(self.now), "reason": dice.choice(CAUSES),
-                           "left": max(5, round(REPAIR * dice.lognormvariate(0, 1)))}
+        machine["down"] = {"since": text(self.now), "reason": dice.choice(CAUSES), "left": max(5, round(REPAIR * dice.lognormvariate(0, 1)))}
         self.now_is(machine, "down")
-        self.happens("stands", machine=machine["id"], group=machine["group"], standstill=machine["down"]["id"],
-                     reason=machine["down"]["reason"], minutes=machine["down"]["left"])
+        self.stops(machine)
+
+    def stops(self, machine):
+        """A broken machine is missed from now on, until it runs again or the shift ends."""
+        machine["down"]["from"] = text(self.now)
+        self.happens("stops", machine=machine["id"], since=machine["down"]["from"], reason=machine["down"]["reason"])
+
+    def stopped(self, machine):
+        since = machine["down"].pop("from")
+        self.happens("stopped", machine=machine["id"], since=since, reason=machine["down"]["reason"],
+                     minutes=int((self.now - moment(since)) / MINUTE))
 
     def done(self, job, own):
         """A step is done; `own` is the work of a machine, None for work outside."""

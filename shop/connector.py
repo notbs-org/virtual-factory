@@ -178,7 +178,7 @@ class Journal:
 
 def chain(event):
     """Reports of one order, machine or delivery go out one after the other; those of different ones side by side."""
-    if event["kind"] in ("works", "worked"):  # NABS takes the next work of a machine only after the end of the one before
+    if event["kind"] in ("works", "worked", "stops", "stopped"):  # NABS takes the next work of a machine only after the end of the one before
         return event["machine"]
     return event.get("job") or event.get("key") or event.get("purchase") or event.get("standstill") or event["kind"]
 
@@ -422,9 +422,19 @@ class Connector:
 
     def works(self, event, end=None):
         """A machine sets up or runs from now on. The first such report begins the step in NABS."""
+        return self.machine(event, {"kind": event["phase"], "step": {"order_id": event["sales"], "step_id": event["step"]}} | (end or {}))
+
+    def stops(self, event):
+        """A machine stands from now on."""
+        return self.machine(event, {"kind": "standstill", "reason": event["reason"]})
+
+    def stopped(self, event):
+        return self.machine(event, {"kind": "standstill", "reason": event["reason"], "to": utc(
+            self.moment(event["since"]) + event["minutes"] * simulation.MINUTE)})
+
+    def machine(self, event, facts):
         status, answer = self.nabs.ask("PUT", f"/manufacturing/machine-reports/{report_id(event)}", {
-            "machine_id": event["machine"], "kind": event["phase"], "from": utc(self.moment(event["since"])),
-            "step": {"order_id": event["sales"], "step_id": event["step"]}} | (end or {}))
+            "machine_id": event["machine"], "from": utc(self.moment(event["since"]))} | facts)
         if status == 404 and answer.get("code") == "no_such_step":  # the office has removed it meanwhile; the journal keeps it
             return "kept", "the step is gone in NABS"
         if status >= 300:
@@ -434,17 +444,10 @@ class Connector:
         """A time of the shop, which has the clock of its place."""
         return simulation.moment(text).replace(tzinfo=self.zone).astimezone(datetime.timezone.utc)
 
-    def stands(self, event):
-        self.standstill(event, {"reason": f"{self.names[event['machine']]}: {event['reason']}"[:80]} | (
-            {"until": event["until"]} if event["until"] > str(self.today()) else {}))  # NABS wants a later day, also for an hour
-
     def runs(self, event):
-        self.standstill(event, {"ended": event["at"][:10]})
-
-    def standstill(self, event, facts):
-        group = self.groups()[event["group"]]
-        self.nabs.call("PUT", f"/manufacturing/machine-groups/{group}/standstills/{event['standstill']}",
-                       {"machines": 1, "since": event["since"][:10]} | facts)
+        """Ends a standstill that an earlier version reported for the whole group."""
+        self.nabs.call("PUT", f"/manufacturing/machine-groups/{self.groups()[event['group']]}/standstills/{event['standstill']}",
+                       {"machines": 1, "since": event["since"][:10], "ended": event["at"][:10]})
 
     def send(self, kind, event):
         return getattr(self, kind)(event)
@@ -455,7 +458,7 @@ def utc(moment):
 
 
 def report_id(event):
-    return name_id("machine report", event["step"], event["machine"], event["since"])
+    return name_id("machine report", event.get("step", "standstill"), event["machine"], event["since"])
 
 
 def belongs(step, job, assembly):
@@ -494,8 +497,8 @@ class Factory:
     def change_over(self):
         """Machines report to NABS themselves. In a journal of a version before that, their time went there as time of people: it
         stays as it is, and the first moment of the new way is written down once. Changes nothing in a journal of this version."""
-        if left := self.journal.db.execute("SELECT count(*) FROM reports WHERE kind = 'time' AND status = 'open'").fetchone()[0]:
-            raise SystemExit(f"{left} times are not in NABS yet, and only the version that wrote them can send them. "
+        if left := self.journal.db.execute("SELECT count(*) FROM reports WHERE kind IN ('time', 'stands') AND status = 'open'").fetchone()[0]:
+            raise SystemExit(f"{left} reports are not in NABS yet, and only the version that wrote them can send them. "
                              "Run it once more with --catch-up; see \"Coming from an earlier version\" in shop/README.md.")
         events, known = self.shop.adopt(), "machines_report_since" in self.shop.state
         self.shop.state.setdefault("machines_report_since", self.shop.state["now"])
@@ -516,18 +519,8 @@ class Factory:
                     event["title"] = step["title"]
                 if event["kind"] == "pieces":
                     job["reported"] = event["total"] = job.get("reported", 0) + event["quantity"]
-            if event["kind"] == "stands":
-                event |= {"since": event["at"], "until": str(max(self.repaired(event), simulation.moment(event["at"]).date()))}
             found.append(event)
         return found
-
-    def repaired(self, event):
-        """The day a machine probably runs again."""
-        day, left = simulation.moment(event["at"]).date(), event["minutes"]
-        while left > self.shop.hours(event["group"], day) * 60:
-            left -= self.shop.hours(event["group"], day) * 60
-            day += DAY
-        return day
 
     def save(self, events=(), settled=()):
         self.journal.save(self.shop.state, self.events(events), settled)

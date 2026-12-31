@@ -19,7 +19,7 @@ reports what happens. [What it was tested with](../docs/workshop.md) ·
 
 **Only with a company that has nothing but test data:** it creates orders, purchases and stock movements all day.
 
-1. NABS 2026.12.31.3 or newer. Create a role with the permissions below and one API access with it: it reports for all 36 machines.
+1. NABS 2026.12.31.7 or newer. Create a role with the permissions below and one API access with it: it reports for all 36 machines.
    Fill `.env` (see `.env.example`) with that access.
 2. `docker compose -f compose.shop.yaml up -d --build`, then open <http://127.0.0.1:8095/>.
 
@@ -54,23 +54,28 @@ Stop and start whenever you like. The shop makes up for the time it was away.
 ## Coming from an earlier version
 
 Until December 2026 every machine booked its time as a person, with an access of its own (`SHOP_MACHINES`). A shop that already runs goes on with
-its journal, its orders and its stock; nothing is booked again. NABS must be 2026.12.31.3 or newer.
+its journal, its orders and its stock; nothing is booked again. NABS must be 2026.12.31.7 or newer.
 
 1. Stop the shop. With the **old** version, let it send what is left: the same command or container as before, with `--port 0 --catch-up`. It ends by itself.
 2. Copy the journal: `shop.db`, and `shop.db-wal` and `shop.db-shm` if they are there. Back up NABS too.
-3. Take the new version and start it. `SHOP_MACHINES` is no longer read. If times are still waiting, the shop does not start and says how many.
+3. Take the new version and start it. `SHOP_MACHINES` is no longer read. If times or standstills of the old version are still waiting, the shop does not start and says how many.
 
 At its first start the shop names its 36 machines in NABS (hours, exceptions and other groups stay as they are) and writes
 `machines_report_since` into the journal. Work that is going on is reported from the beginning of its present phase, which was not booked yet.
+A standstill that is going on ends for the group, and the machine reports the rest of it itself, by the minute.
 Older time stays the time of people that it was: overlapping or not, nothing is converted. Pieces of earlier phases of a step that has already begun are not
 reported at the step; the finished pieces of the order are complete as before. `python3 -m shop.check` compares both, the old time and the new
 reports. Delete the 36 old accesses by hand when you no longer want to go back.
 
-**Going back:** stop the new version when no machine works, at night or at the weekend, with nothing waiting (`--catch-up` again). Then start the old one with the same
+**Going back:** stop the new version when no machine works and none is broken, at night or at the weekend, with nothing waiting (`--catch-up` again). Then start the old one with the same
 journal and its `SHOP_MACHINES`. Do not go back with the copy of the journal once the new version has reported anything: the shop would live those hours again.
 While a machine works, its report in NABS would stay open. Coming forward again works the same way as the first time.
 
-The tables of the journal are unchanged; new kinds of report are `works` and `worked`, the old one was `time`.
+The tables of the journal are unchanged; new kinds of report are `works` and `worked` instead of `time`, and `stops` and `stopped` instead of
+`stands` and `runs`.
+
+A standstill ends in NABS with the shift and begins again with the next one: NABS does not know when people work and would count the night.
+That is why it does not show a broken machine as standing at night.
 
 ## Nights and weekends
 

@@ -8,7 +8,7 @@
 | | What | Who | Priority |
 |---|---|---|---|
 | 1 | [Shifts](#1-shifts): when a group works, not only how many hours | Core, then UI | **P1**, for the maintainer to decide |
-| 2 | [Queue, rework, trial with a broken machine](#2-smaller-points) | Core | P2 |
+| 2 | [Expected end of a standstill, queue, rework, trial with a broken machine](#2-smaller-points) | Core | P2 |
 | 3 | [Machine reports in the browser](#3-in-the-browser): a chart of the day, corrections | UI | P2 |
 | 4 | Utilization, availability and OEE per group | Core | P3 |
 
@@ -75,6 +75,7 @@ half an hour at most.
 |---|---|---|
 | Queue in front of a group | The connector rebuilds the rule from its description | `GET …/machine-groups/{group}/queue` gives the steps in the order NABS plans them |
 | Rework | Only the office can add steps for missing pieces, by writing all steps anew | The role *Werkstatt* asks for a batch with pieces and reason; the office sees it marked as rework |
+| Expected end of a standstill | The group has `until`, a machine report has not: a repair until Friday is missing only in the hours of today | A machine report with `kind: standstill` takes `until`, a day; the plan counts the machine as missing until then |
 | Trial with a broken machine | `workload:try` takes hours, not a standstill | It takes the same `standstills` as the real thing |
 
 ## 3. In the browser

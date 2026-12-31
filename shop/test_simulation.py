@@ -56,7 +56,7 @@ class Workshop(unittest.TestCase):
     def test_enough_happens(self):
         kinds = {one["kind"] for one in self.events}
         self.assertGreaterEqual(self.shop.state["totals"]["orders"], 330)
-        self.assertLessEqual({"stands", "runs", "again", "scrap", "interrupted", "resumed", "shipped", "pieces"}, kinds)
+        self.assertLessEqual({"stops", "stopped", "again", "scrap", "interrupted", "resumed", "shipped", "pieces"}, kinds)
         self.assertGreater(self.shop.state["totals"]["shipped"], 150)
 
     def test_steps_in_order_and_pieces_exact(self):
@@ -88,18 +88,32 @@ class Workshop(unittest.TestCase):
     def test_reports_of_a_machine_do_not_overlap(self):
         ends, begun, pieces = {}, [], {}
         for one in self.events:
-            if one["kind"] == "works":
+            if one["kind"] in ("works", "stops"):
                 begun.append((one["machine"], one["since"]))
-            elif one["kind"] == "worked":
+            elif one["kind"] in ("worked", "stopped"):
                 self.assertGreaterEqual(one["since"], ends.get(one["machine"], ""))
                 ends[one["machine"]] = simulation.text(simulation.moment(one["since"]) + one["minutes"] * simulation.MINUTE)
                 self.assertIn((one["machine"], one["since"]), begun)
+                if one["kind"] == "stopped":  # ends with the shift
+                    self.assertLessEqual(one["minutes"], 1440)
+                    continue
                 pieces.setdefault(one["step"], [0, 0])
                 pieces[one["step"]] = [pieces[one["step"]][0] + one["good"], pieces[one["step"]][1] + one["scrapped"]]
         for job in self.shop.state["jobs"].values():
             for own in job["steps"]:
                 if own["done"] and "group" in own:
                     self.assertEqual(pieces[own["id"]], [own["good"], own["scrap"]])
+
+    def test_a_broken_machine_is_missed_only_during_the_shift(self):
+        reported, stood = {}, {one["id"]: one["minutes"]["down"] for one in self.shop.state["machines"]}
+        for one in self.events:
+            if one["kind"] == "stopped":
+                reported[one["machine"]] = reported.get(one["machine"], 0) + one["minutes"]
+        for machine in self.shop.state["machines"]:
+            ends = sum(one["kind"] == "stops" and one["machine"] == machine["id"] for one in self.events)
+            self.assertLessEqual(abs(stood[machine["id"]] - reported.get(machine["id"], 0)), ends)  # it works again in the last minute
+        nights = [one for one in self.events if one["kind"] == "stops" and one["since"].endswith("T06:00")]
+        self.assertGreater(len(nights), 0)
 
     def test_a_second_shift_works_longer(self):
         shop = simulation.Shop(simulation.new(BEGAN))
@@ -140,6 +154,8 @@ class Journal(unittest.TestCase):
             if one["work"]:
                 phases[one["id"]] = one["work"].pop("from", None)
                 del one["work"]["told"]
+        broken = next(one for one in shop.state["machines"] if one["id"] not in phases)
+        broken["down"] = {"id": "group standstill", "since": simulation.text(shop.now), "reason": "Spindel", "left": 30}
         path = tempfile.mkdtemp() + "/shop.db"
         old = {"kind": "time", "job": "a", "at": "x", "minutes": 5}
         connector.Journal(path).save(shop.state, [old])
@@ -153,7 +169,8 @@ class Journal(unittest.TestCase):
                 "SELECT event FROM reports WHERE kind = 'works'")))}
             self.assertEqual(begun, {machine: since for machine, since in phases.items() if since})
             self.assertGreater(len(begun), 5)
-            self.assertEqual(factory.journal.db.execute("SELECT count(*) FROM reports WHERE kind = 'time'").fetchone()[0], 1)
+            for kind in ("time", "runs"):
+                self.assertEqual(factory.journal.db.execute("SELECT count(*) FROM reports WHERE kind = ?", [kind]).fetchone()[0], 1)
         self.assertEqual(factory.shop.state["machines_report_since"], simulation.text(shop.now))
         factory.shop.advance(shop.now + DAY)
 
