@@ -516,8 +516,8 @@ Cause: `services/sales/src/workload.rs` asks for the country in the company prof
 | A worker hears of their own time mistakes | Still open here, built on the main branch of core (#1133) |
 | The full shop | As before: 43 of 43 late orders named, 5 called late that are not, 1,568 times booked |
 | The role "Workshop" | Everything it may do works, everything it may not is refused, no refused request in the browser |
-| The 18 cases with the lines | @@C@@ |
-| The permanent workshop | @@S@@ |
+| The 18 cases with the lines | All pass |
+| The permanent workshop | Three weeks caught up: 270 orders, 766 step times, no report refused, no difference between the shop and NABS. 12 of its 14 questions for machines are still open |
 
 ## Run it again
 
