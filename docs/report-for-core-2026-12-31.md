@@ -1,6 +1,6 @@
 # For the Core: what the workshop still needs
 
-31 December 2026, tested on 2026.12.31.7 (core `e964b55`, ui `843e1a6`). Written for whoever builds it. Every request with its answer is in
+31 December 2026, tested on 2026.12.31.7 to 2026.12.31.9 (core `a7e5588`, ui `d4984a6`). Written for whoever builds it. Every request with its answer is in
 [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
 **In one sentence:** machines report their setup and run time since 2026.12.31.3, their standstills since 2026.12.31.7, and both work; to count them right, NABS needs to know when people work: shifts.
@@ -10,7 +10,8 @@
 | 1 | [Shifts](#1-shifts): when a group works, not only how many hours | Core, then UI | **P1**, for the maintainer to decide |
 | 2 | [Expected end of a standstill, queue, rework, trial with a broken machine](#2-smaller-points) | Core | P2 |
 | 3 | [Machine reports in the browser](#3-in-the-browser): a chart of the day, corrections | UI | P2 |
-| 4 | Utilization, availability and OEE per group | Core | P3 |
+| 4 | ["What would help"](#4-what-would-help-misses-the-best-way) looks at three machine groups only and misses the best way | Core, one line | **P1**, small |
+| 5 | Utilization, availability and OEE per group | Core | P3 |
 
 Solved since the last report: standstills of single machines by the minute with a reason (2026.12.31.7, core #1148, ui #969), numbers in the free purchase draft (#1149), a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
 (2026.12.31.1). Machine reports are missing in the release notes of 2026.12.31.3. The plan of the day after midnight can only be tested between 0 and 1 o'clock.
@@ -87,6 +88,30 @@ half an hour at most.
 - **A standstill of one machine** can only be reported and ended by a program. The button "Maschine steht" is still for the group and for whole days.
 - **Corrections** can neither be seen nor made in the browser; the history is only in the API.
 - **"Bitte prüfen"** stands below the long table of groups; whoever opens the page does not see their own mistake. A line at the top that leads there is enough.
+
+## 4. "What would help" misses the best way
+
+New in 2026.12.31.9: the workload suggests Saturdays or a second shift where that makes fewer orders late. A very good idea, and what it says is true: with 349 orders,
+48 of them late, both suggestions brought exactly what they promised when we tried them out, one week less brought nothing, and "Durchspielen" opens
+with the hours filled in, also on a phone. The page still takes 0.08 seconds.
+
+But the best way is not among them. We tried every machine group for twelve weeks:
+
+| | Fewer late orders | Suggested |
+|---|---|---|
+| Second shift at **Entgraten** | **11** | **no** |
+| Second shift at Schweißen | 6 | no |
+| Saturdays at Schweißen | 5 | no |
+| Second shift at Rundschleifen | 4 | yes, as the best |
+| Second shift at Bohrwerk | 4 | no |
+| Saturday at Senkerodieren | 1 | yes |
+
+**Cause:** `services/manufacturing/src/workload/relief.rs` takes the first three machine groups *in the order of the list* at which late orders wait (`.take(MOST)`). Here these
+were Sägen, where nothing helps, Rundschleifen and Senkerodieren. Schweißen, Abkanten and Entgraten come later in the list and are never looked at.
+**Proposal:** look at all of them and keep the three best at the end, as `truncate(MOST)` already does. Up to 30 trials fit into the 0.08 seconds of today, so there is room.
+**Done when** the best suggestion does not depend on the order in which the groups were entered.
+
+A small thing: the suggested second shift begins today and includes 1 January. Public holidays are only known if somebody enters them at each group.
 
 ## What we do not ask for
 
