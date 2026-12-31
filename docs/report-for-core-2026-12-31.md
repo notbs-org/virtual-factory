@@ -1,6 +1,6 @@
 # For the Core: what the workshop needs next
 
-31 December 2026, tested on 2026.12.31.1, compared with `main` of core at c069b313. Written for whoever builds it. The full list with every
+31 December 2026, tested on 2026.12.31.2. Written for whoever builds it. The full list with every
 request and answer is in [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
 **In one sentence:** NABS knows how long people work, but not how long machines run. One new report from the shop floor closes eight gaps at once.
@@ -8,7 +8,7 @@ request and answer is in [workshop-requirements.md](workshop-requirements.md); t
 | | What | Who | Priority |
 |---|---|---|---|
 | 1 | [Machine reports](#1-machine-reports), beside personal working time | Core, then UI | **P1** |
-| 2 | [Own time mistakes in "Bitte prüfen"](#2-own-time-mistakes-in-bitte-prüfen) | Core | **On `main`** (#1133), not in a release yet |
+| 2 | [Own time mistakes in "Bitte prüfen"](#2-own-time-mistakes-in-bitte-prüfen) | Core | **Solved in 2026.12.31.2** |
 | 3 | [The order board for the role *Werkstatt*](#3-the-order-board-for-the-role-werkstatt) | UI | **Solved in 2026.12.31.1** |
 | 4 | [Rework asked for on the shop floor](#4-smaller-points), queue, trial with one machine less | Core | P2 |
 
@@ -83,7 +83,7 @@ Units first, then setup and run, then standstills, then the numbers in the order
 
 ## 2. Own time mistakes in "Bitte prüfen"
 
-**Built on `main` as proposed (#1133).** On 2026.12.31.1 it is still as described here; we test it on the next release.
+**Solved in 2026.12.31.2** (#1133): the person sees too much time and the same time twice of their own, a colleague with the same role sees neither. Before that:
 
 - **Done:** as a person of the role *Werkstatt*, book 1,300 minutes on a step planned with far less, then open "Bitte prüfen".
 - **Expected:** "Mehr Zeit als geplant" for one's own entry.

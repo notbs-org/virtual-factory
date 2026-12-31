@@ -519,6 +519,22 @@ Cause: `services/sales/src/workload.rs` asks for the country in the company prof
 | The 18 cases with the lines | All pass |
 | The permanent workshop | Three weeks caught up: 270 orders, 766 step times, no report refused, no difference between the shop and NABS. 12 of its 14 questions for machines are still open |
 
+## Checked again on 2026.12.31.2
+
+**Solved: whoever makes a mistake with time now hears of it.** Three people looked at "Bitte prüfen":
+
+| Mistake of one worker | The office | The worker | A colleague |
+|---|---|---|---|
+| 900 minutes on one step | sees it | sees it | nothing |
+| The same 30 minutes twice | sees it | sees it | nothing |
+| 200 minutes, and a colleague 200 more: together too much | sees it | nothing | nothing |
+
+The last row is right: neither of the two did anything wrong that they could know of.
+
+As before: the full shop (43 of 43 late orders named, 5 called late that are not), the wrong reports (28 of 38 listed, no false alarm, empty after the
+corrections) and the role "Workshop". Manufacturing, stock and sales did not change, so the 18 cases with the lines were not repeated. Still to be tested: the
+plan after midnight.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
