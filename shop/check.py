@@ -37,7 +37,7 @@ def check(path):
     pieces, machines, on_step = collections.Counter(), collections.defaultdict(dict), collections.defaultdict(collections.Counter)
     for one in told["pieces"]:
         pieces[one["job"]] += one["quantity"]
-    for one in told["works"] + told["time"]:  # the end takes the place of the beginning
+    for one in told["works"] + told["worked"]:  # the end takes the place of the beginning
         if one["status"] == "sent":
             began, end = connector.moment(one["since"]), one.get("minutes")
             machines[one["sales"]][report_id(one)] = [one["machine"], one["phase"], utc(began)] + (
@@ -45,14 +45,33 @@ def check(path):
             if end is not None:
                 on_step[one["job"], one["step"]] += collections.Counter({f"{one['phase']}_minutes": end, "good": one["good"], "scrap": one["scrapped"]})
 
+    people, by_step = collections.Counter(), collections.defaultdict(collections.Counter)
+    for one in told["time"]:  # of a journal from before machines reported themselves
+        if one["status"] == "sent":
+            people[one["job"]] += one["minutes"]
+            by_step[one["job"]][one["step"]] += one["minutes"]
+    in_nabs = {}  # machine reports of our orders, by ID
+
+    def reports(query):
+        answer = nabs.call("GET", f"/manufacturing/machine-reports?{query}")
+        return answer["items"], answer["truncated"]
+
     def order(job):
         key, name = job["id"], job["number"]
         held = nabs.call("GET", f"/manufacturing/assembly-orders/{key}")
         same(f"finished pieces: {name}", pieces[key], number(held["completed"]))
-        same(f"machine reports: {name}", machines[job["sales"]], {one["id"]: [
-            one["machine_id"], one["kind"], one["from"], one.get("to"), one.get("good", 0), one.get("scrap", 0)]
-            for one in nabs.call("GET", f"/manufacturing/machine-reports?order_id={job['sales']}")["items"]})
-        same(f"working time of people: {name}", 0, nabs.call("GET", f"/workspace/working-time/records/sales_order/{job['sales']}")["minutes"])
+        items, more = reports(f"order_id={job['sales']}")
+        if more:  # NABS gives the newest 500
+            wrong.append(f"machine reports: {name}: more than NABS lists, not all are compared")
+        shown = {one["id"] for one in items}
+        in_nabs.update({one["id"]: one for one in items})
+        same(f"machine reports: {name}", {key: one for key, one in machines[job["sales"]].items() if key in shown or not more}, {
+            one["id"]: [one["machine_id"], one["kind"], one["from"], one.get("to"), one.get("good", 0), one.get("scrap", 0)] for one in items})
+        spent = nabs.call("GET", f"/workspace/working-time/records/sales_order/{job['sales']}")
+        same(f"working time of people: {name}", people[key], spent["minutes"])
+        held_steps = {step["id"]: step["minutes"] for step in spent["steps"]}
+        for step, minutes in by_step[key].items():
+            same(f"working time on a step: {name} {step}", minutes, held_steps.get(step, 0))
         for step in nabs.call("GET", f"/manufacturing/workload/orders/{job['sales']}/steps")["steps"]:
             if (key, step["id"]) in on_step and not step["machine"]["running"]:
                 same(f"minutes and pieces of a step: {name} {step['title']}", dict(on_step[key, step["id"]]),
@@ -84,9 +103,25 @@ def check(path):
             "GET", f"/inventory/purchase-orders/{one['purchase']}/receipts")["lines"]), told["delivered"]))
         for do, many in ((order, jobs.values()), (sold, told["ordered"]), (article, state["opening"])):
             list(pool.map(do, many))
+    def machine(one):
+        """Nothing overlaps on this machine, and nobody else reports for it."""
+        items, _ = reports(f"machine_id={one['id']}")
+        both = {report["id"]: report for report in in_nabs.values() if report["machine_id"] == one["id"]} | {report["id"]: report for report in items}
+        ours = sorted((report["from"], report.get("to") or "9999") for report in both.values() if report.get("to") != report["from"])
+        same(f"overlaps: {one['name']}", 0, sum(begins < before[1] for before, (begins, _) in zip(ours, ours[1:])))
+        same(f"reports of others: {one['name']}", 0, len([key for key, report in both.items() if key not in in_nabs and report.get("to") != report["from"]]))
+
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        list(pool.map(machine, state["machines"]))
+    for group in nabs.call("GET", "/manufacturing/machine-groups")["groups"]:
+        if group["name"] in connector.units:
+            same(f"machines of a group: {group['name']}", sorted(unit["id"] for unit in connector.units[group["name"]]),
+                 sorted(unit["id"] for unit in group.get("units", [])))
     down = collections.Counter(one["group"] for one in state["machines"] if one["down"])
     for group in nabs.call("GET", "/manufacturing/workload?weeks=1")["groups"]:
         same(f"standstills: {group['name']}", down[group["name"]], sum(one["machines"] for one in group.get("standstills", [])))
+    for note, count in journal.execute("SELECT note, count(*) FROM reports WHERE status = 'kept' AND note IS NOT NULL GROUP BY note"):
+        counted[f"report only in the journal ({note})"] = count
     return wrong, counted
 
 

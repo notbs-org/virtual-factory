@@ -58,7 +58,9 @@ def snapshot(shop, links):
             step = next(step for step in job["steps"] if step["id"] == own["step"])
             seen["work"] = {"number": job["number"], "order": job["order"], "sku": job["sku"], "article": job["article"], "due": job["due"],
                             "step": step["title"].rpartition(" · ")[0], "target": own["pieces"], "good": own["good"], "scrap": own["scrap"],
-                            "rework": own["rework"], "left": shop.left(one), "ends": end and text(end),
+                            "rework": own["rework"], "times": {
+                                kind: {"planned": round(minutes), "real": step["took"][kind] + (own["phase"] if one["status"] == kind else 0)}
+                                for kind, minutes in (("setup", step["setup"]), ("run", step["piece"] * own["pieces"]))}, "left": shop.left(one), "ends": end and text(end),
                             "link": links and f"{links}/manufacturing/assembly-orders/{job['id']}"}
         machines.append(seen)
     queues = {group: [{key: state["jobs"][waiting[-1]][key] for key in ("number", "article", "quantity", "due")} for waiting in shop.queue(group)]
@@ -88,7 +90,7 @@ class Page:
     def __init__(self, factory):
         self.factory, self.lock = factory, threading.Condition()
         self.links = os.environ.get("SHOP_LINKS", "").rstrip("/")  # NABS_URL may be an internal address, so it is never shown
-        self.questions = Questions(factory.connector.nabs, lambda: factory.shop.state)
+        self.questions = Questions(factory.connector.reader, lambda: factory.shop.state)
         self.number, self.event, self.viewers, self.files = 0, b"", 0, models()
         self.made, self.lapse, self.making = -KEPT, [], threading.Lock()
         self.host = os.environ.get("SHOP_HOST")

@@ -80,17 +80,17 @@ class Workshop(unittest.TestCase):
         self.assertEqual(sorted(working), sorted(job["id"] for job in self.shop.state["jobs"].values() if job["status"] == "working"))
 
     def test_times_are_the_minutes_of_the_machines(self):
-        reported = sum(one["minutes"] for one in self.events if one["kind"] == "time")
+        reported = sum(one["minutes"] for one in self.events if one["kind"] == "worked")
         open_phase = sum(one["work"]["phase"] for one in self.shop.state["machines"] if one["work"])
         self.assertEqual(reported + open_phase, sum(one["minutes"][kind] for one in self.shop.state["machines"] for kind in ("setup", "run")))
-        self.assertTrue(all(one["minutes"] <= 1440 for one in self.events if one["kind"] == "time"))
+        self.assertTrue(all(one["minutes"] <= 1440 for one in self.events if one["kind"] == "worked"))
 
     def test_reports_of_a_machine_do_not_overlap(self):
         ends, begun, pieces = {}, [], {}
         for one in self.events:
             if one["kind"] == "works":
                 begun.append((one["machine"], one["since"]))
-            elif one["kind"] == "time":
+            elif one["kind"] == "worked":
                 self.assertGreaterEqual(one["since"], ends.get(one["machine"], ""))
                 ends[one["machine"]] = simulation.text(simulation.moment(one["since"]) + one["minutes"] * simulation.MINUTE)
                 self.assertIn((one["machine"], one["since"]), begun)
@@ -126,6 +126,36 @@ class Workshop(unittest.TestCase):
         for plan in state["hours"].values():
             plan["week"] = [0] * 7
         self.assertEqual(preview.pictures(state, dict), [])
+
+
+class Journal(unittest.TestCase):
+    def test_a_journal_from_before_goes_on(self):
+        """As the version before wrote it: no begin of a phase, and time of people in the journal."""
+        shop, _ = run(3)
+        shop.advance(shop.now + datetime.timedelta(hours=8))
+        phases = {}
+        for job in shop.state["jobs"].values():
+            job["sales"] = job["id"]
+        for one in shop.state["machines"]:
+            if one["work"]:
+                phases[one["id"]] = one["work"].pop("from", None)
+                del one["work"]["told"]
+        path = tempfile.mkdtemp() + "/shop.db"
+        old = {"kind": "time", "job": "a", "at": "x", "minutes": 5}
+        connector.Journal(path).save(shop.state, [old])
+        office = SimpleNamespace(zone=zoneinfo.ZoneInfo("Europe/Berlin"))
+        with self.assertRaises(SystemExit):
+            connector.Factory(path, office)
+        connector.Journal(path).db.execute("UPDATE reports SET status = 'sent'")
+        for _ in range(2):  # the second start changes nothing
+            factory = connector.Factory(path, office)
+            begun = {one["machine"]: one["since"] for one in map(json.loads, (row[0] for row in factory.journal.db.execute(
+                "SELECT event FROM reports WHERE kind = 'works'")))}
+            self.assertEqual(begun, {machine: since for machine, since in phases.items() if since})
+            self.assertGreater(len(begun), 5)
+            self.assertEqual(factory.journal.db.execute("SELECT count(*) FROM reports WHERE kind = 'time'").fetchone()[0], 1)
+        self.assertEqual(factory.shop.state["machines_report_since"], simulation.text(shop.now))
+        factory.shop.advance(shop.now + DAY)
 
 
 class Page(unittest.TestCase):

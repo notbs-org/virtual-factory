@@ -24,7 +24,8 @@ function choose(name) {
 }
 
 function machine(one) {
-  const nodes = [make("h2", one.name), make("p", STATUS[one.status], { class: "status "+one.status })];
+  const nodes = [make("h2", one.name), make("p", `${STATUS[one.status]} seit ${time(one.since)}`, { class: "status "+one.status }),
+    make("p", `Gruppe ${one.group}`)];
   if (one.reason) nodes.push(make("p", `Störung: ${one.reason}, seit ${time(one.down_since)}`, { class: "reason" }));
   if (one.work) {
     const own = one.work, facts = make("dl");
@@ -33,8 +34,9 @@ function machine(one) {
     add("Artikel", own.article);
     add("Arbeitsgang", own.step);
     add("Gut / Soll", `${count(own.good)} / ${count(own.target)}`);
-    if (own.scrap) add("Ausschuss", count(own.scrap));
-    if (own.rework) add("Nacharbeit", count(own.rework));
+    add("Ausschuss · Nacharbeit", `${count(own.scrap)} · ${count(own.rework)}`);
+    for (const [name, { planned, real }] of [["Rüsten", own.times.setup], ["Fertigen", own.times.run]])
+      add(`${name}, Ist / Plan`, `${span(real)} / ${span(planned)}`);
     add("Restzeit", span(own.left));
     if (own.ends) add("Voraussichtlich fertig", time(own.ends));
     add("Liefertermin", day(own.due), own.ends && own.ends.slice(0, 10) >= own.due);
@@ -46,12 +48,13 @@ function machine(one) {
     }
   }
   const queue = state.queues[one.group];
-  nodes.push(make("h3", queue.count ? `${queue.count} Aufträge warten vor ${one.group}` : `Vor ${one.group} wartet nichts`));
+  nodes.push(make("h3", queue.count ? `${queue.count === 1 ? "1 Auftrag wartet" : `${queue.count} Aufträge warten`} vor ${one.group}` : `Vor ${one.group} wartet nichts`));
   if (queue.count) {
     const list = make("ol");
     for (const job of queue.first) list.append(make("li", `${job.number}: ${count(job.quantity)} × ${job.article}, bis ${day(job.due)}`));
     nodes.push(list);
   }
+  if (state.nabs) nodes.push(make("p", connection(state.nabs)[0], { class: "erp" }));
   return nodes;
 }
 
@@ -120,8 +123,8 @@ async function ask(name, button) {
     const answer = await response.json(), nodes = [make("strong", answer.answer)];
     if (answer.note) nodes.push(make("small", answer.note));
     if (answer.options) nodes.push(table(["Zweite Schicht", "Danach zu spät", "Termine ändern sich"], answer.options.map(o => [o.name, o.late, o.changed])));
-    if (answer.rows?.length) nodes.push(table(["Auftrag", "Liefertermin", "Fertig bisher", "Fertig dann", ""],
-      answer.rows.map(r => [r.number, r.due, r.before, r.after, r.late === r.was_late ? r.late ? "bleibt zu spät" : "" : r.late ? "jetzt zu spät" : "jetzt rechtzeitig"])));
+    if (answer.rows?.length) nodes.push(table(["Auftrag", "Liefertermin", "Fertig bisher", "Fertig dann", "Folge"],
+      answer.rows.map(r => [r.number, r.due, r.before, r.after, r.late === r.was_late ? r.late ? "bleibt zu spät" : "–" : r.late ? "jetzt zu spät" : "jetzt rechtzeitig"])));
     if (answer.changed > answer.rows?.length) nodes.push(make("p", `Insgesamt ändern sich ${answer.changed} Aufträge.`));
     $("#answer").replaceChildren(...nodes);
   } catch {
@@ -131,7 +134,7 @@ async function ask(name, button) {
   button.focus();
 }
 function table(names, rows) {
-  const box = make("div", null, { class: "scroll" }), own = make("table"), head = make("tr"), body = make("tbody"), top = make("thead");
+  const box = make("div", null, { class: "scroll", tabindex: "0", role: "region", "aria-label": names[0] }), own = make("table"), head = make("tr"), body = make("tbody"), top = make("thead");
   head.append(...names.map(name => make("th", name)));
   body.append(...rows.map(row => { const line = make("tr"); line.append(...row.map(cell => make("td", cell))); return line; }));
   top.append(head);

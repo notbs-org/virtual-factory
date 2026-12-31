@@ -53,7 +53,6 @@ def main():
 
     gap("P1 a machine reports what it did", ("PUT", f"/manufacturing/machine-reports/{uuid.uuid4()}", report("run", "02:12", "03:25", good=40, scrap=2)))
     gap("P1 a machine reports that it stood", ("PUT", f"/manufacturing/machine-reports/{uuid.uuid4()}", report("standstill", "03:40", "03:55")))
-    gap("P1 a step is interrupted", ("PUT", f"{path}/{turning}/interrupted", {"at": f"{today}T10:00:00Z", "reason": "Schichtende"}))
     standstills = f"/manufacturing/machine-groups/{group}/standstills/"
     gap("P1 a standstill from 10:12 to 11:25", ("PUT", standstills + str(uuid.uuid4()), {
         "since": f"{today}T10:12:00Z", "ended": f"{today}T11:25:00Z", "reason": "Werkzeugbruch"}))

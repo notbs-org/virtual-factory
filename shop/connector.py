@@ -115,7 +115,7 @@ class Nabs:
     def reason(answer):
         if not isinstance(answer, dict):
             return str(answer)[:200]
-        return " ".join(str(answer[key]) for key in ("code", "title", "detail") if answer.get(key))[:200]
+        return " ".join(str(answer[key]) for key in ("code", "title", "detail", "report_id") if answer.get(key))[:200]
 
 
 class Journal:
@@ -175,13 +175,10 @@ class Journal:
         """A person has put right in NABS what it refused. How many reports that were."""
         return self.db.execute("UPDATE reports SET status = 'settled' WHERE status = 'refused'").rowcount
 
-    def forget(self, days=30):
-        self.db.execute("DELETE FROM reports WHERE status = 'sent' AND sent < datetime('now', ?)", [f"-{days} days"])
-
 
 def chain(event):
     """Reports of one order, machine or delivery go out one after the other; those of different ones side by side."""
-    if event["kind"] in ("works", "time"):  # NABS takes the next work of a machine only after the end of the one before
+    if event["kind"] in ("works", "worked"):  # NABS takes the next work of a machine only after the end of the one before
         return event["machine"]
     return event.get("job") or event.get("key") or event.get("purchase") or event.get("standstill") or event["kind"]
 
@@ -190,7 +187,9 @@ class Connector:
     """Turns what happens in the shop into calls of the published API. Each report can be repeated at any time."""
 
     def __init__(self, env=os.environ):
-        self.nabs = Nabs(env)
+        self.nabs = self.reader = Nabs(env)
+        if env.get("SHOP_READER_ID"):  # an access that only reads, for the questions of visitors
+            self.reader = Nabs(env, {"client_id": env["SHOP_READER_ID"], "client_secret": env["SHOP_READER_SECRET"]})
         self.zone = zoneinfo.ZoneInfo(env.get("SHOP_ZONE", "Europe/Berlin"))
         self.units = {group: [{"id": name_id("machine", group, n), "name": f"{group} {n + 1}"} for n in range(facts[0])]
                       for group, facts in GROUPS.items()}
@@ -416,7 +415,7 @@ class Connector:
         self.count(blank(event["sku"]), name_id(event["step"], "scrap"), -event["quantity"],
                    f"Ausschuss {event['number']}: {event['title']}"[:200])
 
-    def time(self, event):
+    def worked(self, event):
         """A machine set up or ran, with what it made."""
         return self.works(event, {"to": utc(self.moment(event["since"]) + event["minutes"] * simulation.MINUTE)} | (
             {"good": event["good"], "scrap": event["scrapped"]} if event["phase"] == "run" else {}))
@@ -427,7 +426,7 @@ class Connector:
             "machine_id": event["machine"], "kind": event["phase"], "from": utc(self.moment(event["since"])),
             "step": {"order_id": event["sales"], "step_id": event["step"]}} | (end or {}))
         if status == 404 and answer.get("code") == "no_such_step":  # the office has removed it meanwhile; the journal keeps it
-            return "kept"
+            return "kept", "the step is gone in NABS"
         if status >= 300:
             raise Refused(f"{status} {Nabs.reason(answer)}")
 
@@ -486,10 +485,22 @@ class Factory:
             state |= {"opening": None, "differences": []}
             self.journal.save(state)
         self.shop = simulation.Shop(state)
+        self.change_over()
         self.pool = concurrent.futures.ThreadPoolExecutor(SENDERS)
         self.sending, self.later = {}, {}  # chain -> (report, future), chain -> (when to try again)
         self.away, self.pulled, self.looking, self.checked = None, 0, None, 0
         self.on_change, self.named = lambda: None, False
+
+    def change_over(self):
+        """Machines report to NABS themselves. In a journal of a version before that, their time went there as time of people: it
+        stays as it is, and the first moment of the new way is written down once. Changes nothing in a journal of this version."""
+        if left := self.journal.db.execute("SELECT count(*) FROM reports WHERE kind = 'time' AND status = 'open'").fetchone()[0]:
+            raise SystemExit(f"{left} times are not in NABS yet, and only the version that wrote them can send them. "
+                             "Run it once more with --catch-up; see \"Coming from an earlier version\" in shop/README.md.")
+        events, known = self.shop.adopt(), "machines_report_since" in self.shop.state
+        self.shop.state.setdefault("machines_report_since", self.shop.state["now"])
+        if events or not known:
+            self.save(events)
 
     # ---- reports ----
 
@@ -548,7 +559,7 @@ class Factory:
                 self.is_away(None)
                 for effect in effects if isinstance(effects, list) else ():
                     self.effect(*effect)
-                settled.append((report, "kept" if effects == "kept" else "sent", None))
+                settled.append((report, *effects) if isinstance(effects, tuple) else (report, "sent", None))
         if settled:
             self.save(settled=settled)
         now = time.time()

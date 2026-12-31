@@ -43,15 +43,17 @@ Missing: a machine that is not simulated, and everything in the list of requirem
 
 | Test | Result |
 |---|---|
-| `shop.test_simulation`, without NABS | 11 of 11: four weeks give the same events and the same state after any restart; at least 330 orders; pieces, scrap and minutes add up; one machine does one job at a time, and its reports do not overlap |
+| `shop.test_simulation`, without NABS | 12 of 12: four weeks give the same events and the same state after any restart; at least 330 orders; pieces, scrap and minutes add up; one machine does one job at a time, and its reports do not overlap; a journal of the version before goes on |
 | `shop.trouble` on 2026.12.30.12: three weeks in 309 seconds | **346 orders, killed 32 times, NABS away 22 times.** Of 18,688 requests 580 got a 503, 535 were booked but the answer was lost, 423 met a server that was away. Result: **no booking lost, none twice.** Equal in both systems: finished pieces, minutes and shipments of 346 orders, begin and end of 894 steps, minutes of 871 steps, 13 raw parts, 19 groups. No report was refused |
 | The same with another seed on 2026.12.30.14 | 324 orders, killed 29 times, NABS away 24 times, no difference |
 | The same with another seed on 2026.12.30.11 | 346 orders, killed 31 times, NABS away 28 times, no difference |
 | `shop.changes`: people change the plan in NABS | 10 of 10: a step set to today comes first, one set to a later day waits, a step is added and another removed, second shift, fewer pieces, cancelled order, a wrong "done" is shown as a difference and disappears when taken back, an order entered by the office |
+| `shop.trouble` on 2026.12.31.3, four weeks | 458 orders, 5,716 machine reports, 26 breakdowns, 596 scrapped pieces; killed 52 times, NABS away 36 times. Of 29,463 requests 832 got a 503, 895 were booked but the answer was lost, 695 met a server that was away. No report refused, none lost, none twice, no difference |
 | Three weeks caught up on 2026.12.31.3, with one access for all machines | 256 orders, about 1,800 machine reports, each compared by machine, begin, end, good pieces and scrap; no report refused, no difference, no working time of people |
 | Real time, NABS switched off for a minute | The hall goes on and says so, the questions answer 503, and the reports follow |
 | The page when NABS refuses, on 2026.12.30.14: times of one machine refused on purpose | It says so in red from the third refusal on; "gleich" only after a comparison with nothing refused or open. No internal address of NABS in what the browser gets |
 | Time lapse of the next working day | From a Saturday it shows Monday, framed and labelled; it has no access to NABS or the journal, and the shop goes on beside it |
+| Change-over on 2026.12.31.3: a journal of the version before goes on, goes back and comes forward again | 290 orders, each compared, no difference; the old time of people is unchanged |
 | Page | No accessibility finding (axe) at 1440 and 390 px; machines can be chosen in 3D, in the list and by keyboard; no access data in what the browser gets; foreign host names and POST are refused |
 
 The simulated three weeks also hold free weekends, 37 standstills, 351 scrapped pieces with remake batches, eleven

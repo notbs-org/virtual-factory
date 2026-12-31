@@ -26,7 +26,7 @@ export async function createHall(canvas, labels, choose) {
   scene.add(floor);
   const camera = new T.PerspectiveCamera(34, 1, .5, 200);
   const control = new OrbitControls(camera, canvas);
-  Object.assign(control, { maxPolarAngle: Math.PI*.47, minDistance: 6, maxDistance: 80, enableDamping: false });
+  Object.assign(control, { maxPolarAngle: Math.PI*.47, minDistance: 6, maxDistance: 130, enableDamping: false });
 
   const layout = await fetch("/scene.json").then(r => r.json());
   const parts = layout.parts.filter(p => p.packageId);
@@ -160,7 +160,7 @@ export async function createHall(canvas, labels, choose) {
         if (machine.operator) machine.operator.visible = one.status === "run" || one.status === "setup";
         const tag = tags.get(one.name);
         tag.className = one.status+(one.name === chosen ? " chosen" : "");
-const own = one.status !== "closed" && one.work;
+        const own = one.status !== "closed" && one.work;
         machine.short = one.status === "down" ? one.reason : own ? `${own.good}/${own.target}` : "";
         machine.long = [one.status === "down" && `Störung: ${one.reason}`, one.status !== "down" && own && `${own.article} ${own.good}/${own.target}`, one.status !== "down" && !own && one.name]
           .find(Boolean);

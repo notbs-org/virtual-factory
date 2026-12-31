@@ -538,6 +538,24 @@ As before: the full shop (43 of 43 late orders named, 5 called late that are not
 corrections) and the role "Workshop". Manufacturing, stock and sales did not change, so the 18 cases with the lines were not repeated. Still to be tested: the
 plan after midnight.
 
+## Checked again on 2026.12.31.3
+
+Tested on a throwaway installation: core `cc2faf5`, ui `b94b48b`. **Machines report themselves now** (core #1137), and the permanent workshop uses it: one access instead of 36, and no
+machine books time as a person any more. The eight points we had asked for, one by one, with what is left: [report for the Core](report-for-core-2026-12-31.md#what-we-found-in-202612313).
+
+| Test | Result |
+|---|---|
+| Three weeks with one access | 256 orders, no difference, no working time of people |
+| A journal of the version before, changed over in the middle of a shift, back to the old version, and forward again | 290 orders, 859 steps with old time of people unchanged, no difference; no report lost or booked twice |
+| Four weeks while everything goes wrong | 458 orders, 5,716 machine reports, 26 breakdowns, 596 scrapped pieces; killed 52 times, NABS away 36 times. Of 29,463 requests 832 got a 503, 895 were booked but the answer was lost, 695 met a server that was away. No report refused, none lost, none twice, no difference |
+| People change the plan in NABS (`shop.changes`) | 10 of 10 |
+| Browser at 1440 and 390 px on the running shop: choose a machine, time lapse, all five questions with an access that only reads | Works; no error, no internal address, the whole hall fits on a phone. axe found two flaws in the table of an answer; both are put right |
+| The 18 cases with the assembly lines and the bridge | All pass |
+| The full shop | As before: 43 of 43 late orders named, 5 called late that are not |
+| The role "Workshop" | As before: everything it may do works, everything else is refused |
+
+Still to be tested: the plan after midnight.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and

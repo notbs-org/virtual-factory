@@ -31,7 +31,9 @@ SHOP_THREE=/path/to/three python3 -m shop          # --weeks-back 3 begins three
 ```
 
 Keep the journal (`shop.db`, in Docker the volume `state`) and the API access: the reports are repeatable only with both.
-A journal from before 2026.12.31.3 does not fit any more; begin with a new one.
+For the questions of visitors you may name a second access that only reads, `SHOP_READER_ID` and `SHOP_READER_SECRET`: it needs
+`manufacturing.workload.read` and `sales.calculation.read`. Without it, the first one asks.
+
 Stop and start whenever you like. The shop makes up for the time it was away.
 
 <details><summary>Permissions</summary>
@@ -48,6 +50,27 @@ Stop and start whenever you like. The shop makes up for the time it was away.
 `sales.quotation.issue`, `sales.quotation.read`, `sales.quotation.record-decision`
 
 </details>
+
+## Coming from an earlier version
+
+Until December 2026 every machine booked its time as a person, with an access of its own (`SHOP_MACHINES`). A shop that already runs goes on with
+its journal, its orders and its stock; nothing is booked again. NABS must be 2026.12.31.3 or newer.
+
+1. Stop the shop. With the **old** version, let it send what is left: the same command or container as before, with `--port 0 --catch-up`. It ends by itself.
+2. Copy the journal: `shop.db`, and `shop.db-wal` and `shop.db-shm` if they are there. Back up NABS too.
+3. Take the new version and start it. `SHOP_MACHINES` is no longer read. If times are still waiting, the shop does not start and says how many.
+
+At its first start the shop names its 36 machines in NABS (hours, exceptions and other groups stay as they are) and writes
+`machines_report_since` into the journal. Work that is going on is reported from the beginning of its present phase, which was not booked yet.
+Older time stays the time of people that it was: overlapping or not, nothing is converted. Pieces of earlier phases of a step that has already begun are not
+reported at the step; the finished pieces of the order are complete as before. `python3 -m shop.check` compares both, the old time and the new
+reports. Delete the 36 old accesses by hand when you no longer want to go back.
+
+**Going back:** stop the new version when no machine works, at night or at the weekend, with nothing waiting (`--catch-up` again). Then start the old one with the same
+journal and its `SHOP_MACHINES`. Do not go back with the copy of the journal once the new version has reported anything: the shop would live those hours again.
+While a machine works, its report in NABS would stay open. Coming forward again works the same way as the first time.
+
+The tables of the journal are unchanged; new kinds of report are `works` and `worked`, the old one was `time`.
 
 ## Nights and weekends
 
@@ -72,7 +95,7 @@ booked, and new orders and deliveries of that day are missing. The shop itself g
 
 ```sh
 python3 -m unittest shop.test_simulation   # without NABS: four weeks, the same after any restart
-python3 -m shop.trouble trouble.db         # three weeks, 346 orders, killed every few seconds, NABS failing; about five minutes
+python3 -m shop.trouble trouble.db         # three weeks, 346 orders, killed every few seconds, NABS failing; about five minutes; add a seed and the weeks: trouble.db 5 4
 python3 -m shop.check trouble.db           # compares every order, step, minute, piece, shipment and raw part with NABS
 python3 -m shop.changes trouble.db         # people change the plan in NABS, the shop follows (needs sales.order.cancel too)
 python3 -m shop.gaps                       # asks NABS for what is still missing

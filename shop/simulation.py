@@ -263,6 +263,21 @@ class Shop:
         else:
             self.make(machine, own)
 
+    def adopt(self):
+        """Work of a journal from before machines reported to NABS goes on. What was reported as time of a person stays that; the
+        phase that is not over yet was not reported at all, so the machine reports it from its beginning."""
+        self.events = []
+        for machine in self.state["machines"]:
+            own = machine["work"]
+            if not own or "from" in own:
+                continue
+            step = next(one for one in self.state["jobs"][own["job"]]["steps"] if one["id"] == own["step"])
+            own["told"] = [own["good"], own["scrap"]] if step["took"]["run"] else [0, 0]  # pieces of earlier phases stay unreported
+            if own["phase"]:
+                own["from"] = text(self.now - own["phase"] * MINUTE)
+                self.happens("works", job=own["job"], step=own["step"], machine=machine["id"], phase=machine["status"], since=own["from"])
+        return self.events
+
     def now_is(self, machine, status):
         machine["status"], machine["since"] = status, text(self.now)
 
@@ -307,8 +322,8 @@ class Shop:
             return
         if own["phase"]:
             good, scrap = own["good"] - own["told"][0], own["scrap"] - own["told"][1]
-            self.happens("time", job=own["job"], step=own["step"], machine=machine["id"], phase=machine["status"],
-                         since=own["from"], minutes=own["phase"], good=good, scrapped=scrap)
+            self.happens("worked", job=own["job"], step=own["step"], machine=machine["id"], phase=machine["status"],
+                         since=own.pop("from"), minutes=own["phase"], good=good, scrapped=scrap)
             own["told"] = [own["good"], own["scrap"]]
             alone = machine["status"] == "run" and GROUPS[machine["group"]][2]
             self.state["totals"]["person_minutes"] += own["phase"] * (ATTENDED if alone else 1)
