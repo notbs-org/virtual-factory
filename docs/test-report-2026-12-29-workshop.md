@@ -650,6 +650,11 @@ Three weeks of the shop as it was before, 281 orders, no difference. All 18 case
 
 One thing is lost: the standstill of a group can say until when it will probably last, the report of a machine cannot. A repair until Friday is missing in the plan of today only.
 
+## Checked again on 2026.12.31.8
+
+It changes offers, calculations and texts of the assistant, nothing in manufacturing or stock. Our orders are made from offers, so the whole round ran again, with no difference: three weeks of the shop with standstills
+by the minute (286 orders), changes by people 10 of 10, the full shop, the role "Workshop" and all 18 cases. `shop.gaps` still finds 4 of 7 missing.
+
 Still to be tested: the plan after midnight.
 
 ## Run it again
