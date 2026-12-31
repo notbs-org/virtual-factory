@@ -1,0 +1,35 @@
+"""The next working day in time lapse, for nights and weekends when every machine stands still.
+
+A copy of the shop runs ahead. It has no journal and no connector, so nothing of it can reach NABS. New orders and deliveries of
+that day are missing: they need NABS.
+"""
+import datetime
+
+from shop.simulation import DAY, GROUPS, MINUTE, SHIFT_START, Shop, text
+
+STEP = 5  # minutes between two pictures
+
+
+def next_shift(shop):
+    """When the next working day begins and ends; None if everything is closed for two weeks."""
+    day = shop.shift()[0]
+    for _ in range(14):
+        day += DAY
+        if hours := max(shop.hours(group, day) for group in GROUPS):
+            begins = datetime.datetime.combine(day, datetime.time(SHIFT_START))
+            return begins, begins + datetime.timedelta(hours=hours)
+    return None
+
+
+def pictures(state, show):
+    """What `show` makes of the shop, every five minutes of the next working day. `state` must be a copy."""
+    shop = Shop(state)
+    if not (shift := next_shift(shop)):
+        return []
+    begins, ends = shift
+    shop.advance(begins)
+    found = []
+    while shop.now < ends:
+        shop.advance(shop.now + STEP * MINUTE)
+        found.append(show(shop) | {"preview": text(begins)[:10]})
+    return found

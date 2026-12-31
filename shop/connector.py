@@ -160,10 +160,16 @@ class Journal:
         return self.db.execute("UPDATE reports SET tries = tries + 1, note = ? WHERE id = ? RETURNING tries", [note, report]).fetchall()[0][0]
 
     def count(self):
-        return dict(self.db.execute("SELECT status, count(*) FROM reports GROUP BY status"))
+        """Reports by status; `stuck` are those of the open ones that NABS has refused more than twice."""
+        stuck = self.db.execute("SELECT count(*) FROM reports WHERE status = 'open' AND tries > 2").fetchone()[0]
+        return dict(self.db.execute("SELECT status, count(*) FROM reports GROUP BY status")) | {"stuck": stuck}
 
     def refused(self, limit=20):
         return self.db.execute("SELECT kind, event, note FROM reports WHERE status = 'refused' ORDER BY id DESC LIMIT ?", [limit]).fetchall()
+
+    def settle(self):
+        """A person has put right in NABS what it refused. How many reports that were."""
+        return self.db.execute("UPDATE reports SET status = 'settled' WHERE status = 'refused'").rowcount
 
     def forget(self, days=30):
         self.db.execute("DELETE FROM reports WHERE status = 'sent' AND sent < datetime('now', ?)", [f"-{days} days"])

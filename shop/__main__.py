@@ -13,7 +13,13 @@ def main():
     parser.add_argument("--most", type=int, default=150, help="open orders at which customers go elsewhere")
     parser.add_argument("--port", type=int, default=8095, help="of the web page; 0 for none")
     parser.add_argument("--catch-up", action="store_true", help="end when the shop has reached the present minute (for tests)")
+    parser.add_argument("--settled", action="store_true", help="list the refused reports, call them put right in NABS, and end")
     args = parser.parse_args()
+    if args.settled:
+        journal = connector.Journal(args.journal)
+        for kind, event, note in journal.refused(-1):
+            print(kind, event, note)
+        return print(journal.settle(), "reports are settled")
     factory = connector.Factory(args.journal, connector.Connector(), args.weeks_back, busy=args.busy, most=args.most)
     if args.port:
         from shop import server

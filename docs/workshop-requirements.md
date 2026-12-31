@@ -4,6 +4,8 @@ Asked of 2026.12.30.14 with `python3 -m shop.gaps`, which sends one request per 
 each release. Every point is a request the [simulated workshop](../shop/README.md) wanted to make and could not. The names of
 fields and paths are proposals. Nothing here is built in the connector instead, except where "today" says so.
 
+**What to build first, and when it is done: [report for the Core](report-for-core-2026-12-31.md).**
+
 ## Core
 
 ### P1

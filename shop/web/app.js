@@ -4,7 +4,7 @@ const $ = selector => document.querySelector(selector);
 const STATUS = { run: "fertigt", setup: "rüstet", down: "steht still", free: "frei", closed: "keine Schicht" };
 const QUESTIONS = { breakdown: "Eine Fräsmaschine fällt eine Woche aus", shift: "Wo hilft eine zweite Schicht am meisten?",
   rush: "Können wir einen Eilauftrag annehmen?", material: "Das Material kommt zu spät", forward: "Einen Auftrag vorziehen" };
-let state, chosen, hall;
+let state, chosen, hall, source;
 
 function make(tag, text, attributes = {}) {
   const node = document.createElement(tag);
@@ -39,10 +39,11 @@ function machine(one) {
     if (own.ends) add("Voraussichtlich fertig", time(own.ends));
     add("Liefertermin", day(own.due), own.ends && own.ends.slice(0, 10) >= own.due);
     nodes.push(facts, make("progress", null, { value: own.good, max: own.target, "aria-label": "Gute Stücke" }));
-    const link = make("a", "Auftrag in NABS öffnen", { href: own.link, target: "_blank", rel: "noopener noreferrer" });
-    const line = make("p");
-    line.append(link);
-    nodes.push(line);
+    if (own.link) {
+      const line = make("p");
+      line.append(make("a", "Auftrag in NABS öffnen", { href: own.link, target: "_blank", rel: "noopener noreferrer" }));
+      nodes.push(line);
+    }
   }
   const queue = state.queues[one.group];
   nodes.push(make("h3", queue.count ? `${queue.count} Aufträge warten vor ${one.group}` : `Vor ${one.group} wartet nichts`));
@@ -54,13 +55,33 @@ function machine(one) {
   return nodes;
 }
 
+/** How the shop and NABS get on, and whether somebody has to look after it. "gleich" only right after a comparison without anything open. */
+function connection(nabs) {
+  const many = (number, one, more) => `${count(number)} ${number === 1 ? one : more}`;
+  const trouble = [nabs.stuck && `${many(nabs.stuck, "Buchung wird", "Buchungen werden")} wiederholt, weil NABS ablehnt`,
+    nabs.refused && `${many(nabs.refused, "Buchung", "Buchungen")} von NABS abgelehnt`,
+    nabs.differences && many(nabs.differences, "Abweichung", "Abweichungen")].filter(Boolean);
+  if (nabs.away) trouble.unshift(`NABS ist nicht erreichbar. Die Werkstatt arbeitet weiter, ${many(nabs.waiting, "Meldung wartet", "Meldungen warten")}`);
+  if (trouble.length) return [trouble.join(" · "), true];
+  if (!nabs.checked) return ["Noch nicht mit NABS verglichen", false];
+  if (nabs.waiting) return [`Mit NABS verbunden · ${many(nabs.waiting, "Meldung", "Meldungen")} unterwegs`, false];
+  return [`Mit NABS verbunden · Stückzahlen und Arbeitsschritte gleich, verglichen ${time(nabs.checked)}`, false];
+}
+function put(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
 function show() {
   if (!state) return;
   $("#clock").textContent = new Date(state.now).toLocaleString("de-DE", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })+" Uhr";
   const { nabs, orders, totals } = state;
-  $("#link").textContent = nabs.away ? `NABS ist nicht erreichbar. Die Werkstatt arbeitet weiter, ${nabs.waiting} Meldungen warten.`
-    : nabs.differences.length ? `Mit NABS verbunden · ${nabs.differences.length} Abweichungen` : "Mit NABS verbunden · beide Seiten gleich";
-  $("#link").classList.toggle("bad", nabs.away);
+  const [link, bad] = state.preview ? ["Zeitraffer, nicht mit NABS verbunden", false] : connection(nabs);
+  put($("#link"), link);
+  $("#link").classList.toggle("bad", bad);
+  document.body.classList.toggle("lapse", !!state.preview);
+  const date = state.preview && new Date(state.preview+"T12:00").toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+  put($("#notice"), state.preview ? `Zeitraffer: Vorschau auf ${date}. Nichts davon ist in NABS gebucht. 1 Sekunde = 10 Minuten.`
+    : state.machines.every(m => m.status === "closed" || m.status === "down") ? "Gerade ist keine Schicht. Der Zeitraffer zeigt den nächsten Arbeitstag." : "");
   const one = state.machines.find(m => m.name === chosen);
   $("#machine").replaceChildren(...(one ? machine(one) : [make("h2", "Maschine wählen"), make("p", "Klicken Sie in der Halle oder in der Liste auf eine Maschine.")]));
   const working = state.machines.filter(m => m.status === "run" || m.status === "setup").length;
@@ -119,9 +140,21 @@ function table(names, rows) {
   return box;
 }
 
-const events = new EventSource("/events");
-events.onmessage = event => { state = JSON.parse(event.data); show(); };
-events.onerror = () => { $("#link").textContent = "Die Verbindung zur Werkstatt ist unterbrochen. Sie kommt von selbst zurück."; $("#link").classList.add("bad"); };
+/** The shop as it is, or its next working day in time lapse, which ends by itself. */
+function follow(lapse) {
+  source?.close();
+  source = new EventSource(lapse ? "/preview" : "/events");
+  source.onmessage = event => { state = JSON.parse(event.data); show(); };
+  source.addEventListener("end", () => follow(false));
+  source.onerror = () => {
+    if (lapse) return follow(false);
+    $("#link").textContent = "Die Verbindung zur Werkstatt ist unterbrochen. Sie kommt von selbst zurück.";
+    $("#link").classList.add("bad");
+  };
+  $("#lapse").textContent = lapse ? "Zurück zur Gegenwart" : "Zeitraffer: nächster Arbeitstag";
+  $("#lapse").onclick = () => follow(!lapse);
+}
+follow(false);
 $("#home").addEventListener("click", () => hall?.home());
 createHall($("canvas"), $("#labels"), choose).then(made => { hall = made; $("#loading").remove(); show(); }, error => {
   console.error(error);

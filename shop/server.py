@@ -2,14 +2,17 @@
 
 The browser gets the state as server-sent events and may ask the fixed questions of questions.py. It never gets an access to NABS.
 """
+import datetime
 import http.server
 import json
 import os
 import re
 import threading
+import time
 import zipfile
 from pathlib import Path
 
+from shop.preview import pictures
 from shop.questions import Questions
 from shop.simulation import text
 
@@ -27,6 +30,7 @@ FILES = {
 KINDS = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".txt": "text/plain", ".json": "application/json",
          ".glb": "model/gltf-binary"}
 VIEWERS = 200
+PACE, KEPT = 0.5, 600  # seconds between two pictures of the time lapse, seconds until it is made anew
 
 
 def models():
@@ -40,9 +44,9 @@ def models():
     return found
 
 
-def snapshot(factory, links):
-    """What everybody may see."""
-    shop, state = factory.shop, factory.shop.state
+def snapshot(shop, links):
+    """What everybody may see. Without `links`, the address of NABS for people, there is no link to an order."""
+    state = shop.state
     shop.queues = None
     machines = []
     for one in state["machines"]:
@@ -55,18 +59,27 @@ def snapshot(factory, links):
             seen["work"] = {"number": job["number"], "order": job["order"], "sku": job["sku"], "article": job["article"], "due": job["due"],
                             "step": step["title"].rpartition(" · ")[0], "target": own["pieces"], "good": own["good"], "scrap": own["scrap"],
                             "rework": own["rework"], "left": shop.left(one), "ends": end and text(end),
-                            "link": f"{links}/manufacturing/assembly-orders/{job['id']}"}
+                            "link": links and f"{links}/manufacturing/assembly-orders/{job['id']}"}
         machines.append(seen)
     queues = {group: [{key: state["jobs"][waiting[-1]][key] for key in ("number", "article", "quantity", "due")} for waiting in shop.queue(group)]
               for group in dict.fromkeys(one["group"] for one in state["machines"])}
     kinds = [job["status"] for job in state["jobs"].values()]
-    counts = factory.journal.count()
     return {
         "now": state["now"], "machines": machines, "totals": state["totals"],
         "queues": {group: {"count": len(waiting), "first": waiting[:6]} for group, waiting in queues.items()},
-        "orders": {kind: kinds.count(kind) for kind in ("material", "waiting", "working", "outside", "again", "ready", "shipped")},
-        "nabs": {"away": bool(factory.away), "waiting": counts.get("open", 0), "refused": counts.get("refused", 0),
-                 "sent": counts.get("sent", 0), "checked": factory.checked, "differences": state["differences"][:20]}}
+        "orders": {kind: kinds.count(kind) for kind in ("material", "waiting", "working", "outside", "again", "ready", "shipped")}}
+
+
+def connection(factory):
+    """How the shop and NABS get on. `checked` is when they were last compared, None before the first time."""
+    counts, checked = factory.journal.count(), factory.checked
+    return {"away": bool(factory.away), "waiting": counts.get("open", 0), "refused": counts.get("refused", 0), "stuck": counts["stuck"],
+            "checked": checked and text(datetime.datetime.fromtimestamp(checked, factory.connector.zone).replace(tzinfo=None)) or None,
+            "differences": len(factory.shop.state["differences"])}
+
+
+def serialized(state):
+    return b"data:" + json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode() + b"\n\n"
 
 
 class Page:
@@ -74,18 +87,27 @@ class Page:
 
     def __init__(self, factory):
         self.factory, self.lock = factory, threading.Condition()
-        self.links = os.environ.get("SHOP_LINKS", factory.connector.nabs.url.removesuffix("/v1"))
+        self.links = os.environ.get("SHOP_LINKS", "").rstrip("/")  # NABS_URL may be an internal address, so it is never shown
         self.questions = Questions(factory.connector.nabs, lambda: factory.shop.state)
         self.number, self.event, self.viewers, self.files = 0, b"", 0, models()
+        self.made, self.lapse, self.making = -KEPT, [], threading.Lock()
         self.host = os.environ.get("SHOP_HOST")
         self.changed()
         factory.on_change = self.changed
 
     def changed(self):
-        event = b"data:" + json.dumps(snapshot(self.factory, self.links), ensure_ascii=False, separators=(",", ":")).encode() + b"\n\n"
+        event = serialized(snapshot(self.factory.shop, self.links) | {"nabs": connection(self.factory)})
         with self.lock:
             self.number, self.event = self.number + 1, event
             self.lock.notify_all()
+
+    def preview(self):
+        """The next working day, made once for all viewers from what the journal holds."""
+        with self.making:
+            if time.monotonic() - self.made > KEPT:
+                self.lapse = [serialized(one) for one in pictures(self.factory.journal.load(), lambda shop: snapshot(shop, self.links))]
+                self.made = time.monotonic()
+            return self.lapse
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -111,7 +133,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not (host == page.host if page.host else re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host)):
             return self.send_error(403)
         if self.path == "/events":
-            return self.events(page)
+            return self.stream(page, self.events)
+        if self.path == "/preview":
+            return self.stream(page, self.preview)
         if self.path.startswith("/ask/") and self.path[5:] in Questions.TITLES:
             try:
                 return self.answer(200, KINDS[".json"], json.dumps(page.questions.ask(self.path[5:]), ensure_ascii=False).encode())
@@ -128,25 +152,34 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
-    def events(self, page):
+    def stream(self, page, send):
         if self.command == "HEAD" or page.viewers >= VIEWERS:
             return self.send_error(503)
         self.answer(200, "text/event-stream")
         self.connection.settimeout(10)
         with page.lock:
             page.viewers += 1
-        last = -1
         try:
-            while True:
-                with page.lock:
-                    changed = page.lock.wait_for(lambda: last != page.number, timeout=15)
-                    last, event = page.number, page.event
-                self.wfile.write(event if changed else b": still here\n\n")
+            send(page)
         except OSError:
             pass
         finally:
             with page.lock:
                 page.viewers -= 1
+
+    def events(self, page):
+        last = -1
+        while True:
+            with page.lock:
+                changed = page.lock.wait_for(lambda: last != page.number, timeout=15)
+                last, event = page.number, page.event
+            self.wfile.write(event if changed else b": still here\n\n")
+
+    def preview(self, page):
+        for event in page.preview():
+            self.wfile.write(event)
+            time.sleep(PACE)
+        self.wfile.write(b"event: end\ndata:\n\n")
 
 
 def serve(factory, port):

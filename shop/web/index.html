@@ -19,10 +19,13 @@
       <canvas tabindex="-1" aria-hidden="true"></canvas>
       <div id="labels" aria-hidden="true"></div>
       <p id="loading">Die Halle wird geladen …</p>
+      <div id="below">
+      <p id="notice" role="status"></p>
       <ul id="legend" aria-label="Farben der Lampen">
         <li class="run">fertigt</li><li class="setup">rüstet</li><li class="down">steht</li><li class="free">frei</li><li class="closed">keine Schicht</li>
       </ul>
-      <button id="home" type="button">Ganze Halle</button>
+      </div>
+      <div id="views"><button id="lapse" type="button">Zeitraffer: nächster Arbeitstag</button><button id="home" type="button">Ganze Halle</button></div>
     </section>
     <aside id="machine" aria-live="off"></aside>
   </main>

@@ -2,9 +2,12 @@
 import datetime
 import json
 import random
+import tempfile
 import unittest
+import zoneinfo
+from types import SimpleNamespace
 
-from shop import simulation
+from shop import connector, preview, server, simulation
 from tests.workshop import DAY, PARTS
 
 BEGAN = datetime.datetime(2026, 12, 7, 6)
@@ -21,7 +24,7 @@ def office(shop, events):
     for one in events:
         if one["kind"] == "ordered":
             job = f"{one['sku']} {one['key']}"
-            shop.job({"id": job, "number": one["key"], "sku": one["sku"], "quantity": one["quantity"], "due": one["due"],
+            shop.job({"id": job, "number": one["key"], "order": one["key"], "article": one["sku"], "sku": one["sku"], "quantity": one["quantity"], "due": one["due"],
                       "steps": steps(job)})
             shop.material(shop.state["jobs"][job])
         elif one["kind"] == "again":
@@ -89,6 +92,50 @@ class Workshop(unittest.TestCase):
         self.assertEqual(shop.hours("Rundschleifen", BEGAN.date()), 16)
         self.assertEqual(shop.hours("Rundschleifen", BEGAN.date() + 7 * DAY), 8)
         self.assertEqual(shop.hours("Rundschleifen", BEGAN.date() + 5 * DAY), 0)
+
+    def test_the_time_lapse_shows_the_next_working_day(self):
+        friday = simulation.Shop(json.loads(json.dumps(self.shop.state)))
+        friday.advance(datetime.datetime(2027, 1, 8, 23))
+        for now in (friday.now, friday.now + DAY, friday.now + 2 * DAY + datetime.timedelta(hours=4)):  # Friday and Saturday evening, Monday at 3
+            friday.advance(now)
+            before = json.dumps(friday.state)
+            seen = preview.pictures(json.loads(before), lambda shop: server.snapshot(shop, ""))
+            self.assertEqual((seen[0]["now"], {one["preview"] for one in seen}), ("2027-01-11T06:05", {"2027-01-11"}))
+            self.assertGreater(max(sum(one["status"] == "run" for one in picture["machines"]) for picture in seen), 10)
+            self.assertNotIn("nabs", seen[0])
+            self.assertEqual(json.dumps(friday.state), before)
+
+    def test_no_time_lapse_when_all_is_closed(self):
+        state = simulation.new(BEGAN)
+        for plan in state["hours"].values():
+            plan["week"] = [0] * 7
+        self.assertEqual(preview.pictures(state, dict), [])
+
+
+class Page(unittest.TestCase):
+    def setUp(self):
+        self.journal = connector.Journal(tempfile.mkdtemp() + "/shop.db")
+        self.factory = SimpleNamespace(away=None, checked=0, journal=self.journal, connector=SimpleNamespace(zone=zoneinfo.ZoneInfo("Europe/Berlin")),
+                                       shop=SimpleNamespace(state={"differences": []}))
+
+    def test_a_refused_report_is_told_until_a_person_settles_it(self):
+        self.assertIsNone(server.connection(self.factory)["checked"])
+        self.factory.checked = 1798797900
+        self.journal.save({}, [{"kind": "time", "job": "a", "at": "x"}, {"kind": "time", "job": "b", "at": "x"}])
+        self.journal.save({}, settled=[(1, "refused", "422 More than a day")])
+        for _ in range(3):
+            self.journal.tried(2, "422")
+        said = server.connection(self.factory)
+        self.assertEqual(said["stuck"], 1)
+        self.assertEqual((said["refused"], said["waiting"], said["checked"]), (1, 1, "2027-01-01T11:05"))
+        self.assertEqual(self.journal.settle(), 1)
+        self.assertEqual(server.connection(self.factory)["refused"], 0)
+
+    def test_no_link_without_a_public_address(self):
+        shop, events = run(2)
+        links = lambda address: {one["work"]["link"] for one in server.snapshot(shop, address)["machines"] if "work" in one}
+        self.assertEqual(links(""), {""})
+        self.assertTrue(all(link.startswith("https://erp.example.com/manufacturing/") for link in links("https://erp.example.com")))
 
 
 if __name__ == "__main__":
