@@ -1,6 +1,6 @@
 # What the workshop needs from NABS
 
-Asked of 2026.12.31.6 with `python3 -m shop.gaps`, which sends one request per point and prints the answer; run it again on
+Asked of 2026.12.31.7 with `python3 -m shop.gaps`, which sends one request per point and prints the answer; run it again on
 each release. Every point is a request the [simulated workshop](../shop/README.md) wanted to make and could not. The names of
 fields and paths are proposals. Nothing here is built in the connector instead, except where "today" says so.
 
@@ -18,10 +18,10 @@ fields and paths are proposals. Nothing here is built in the connector instead, 
 | 4 | Machine time beside personal time: 900 minutes on a second machine, same person, same day | **Solved in 2026.12.31.3** | Done | One access for all 36 |
 | 5 | A step is interrupted and goes on: `PUT …/steps/{step}/interrupted` | **Solved in 2026.12.31.3**: the report ends, another begins later; no reason | Done | Uses it; the reason in the journal |
 | 6 | Good pieces and scrap of a step: `PUT …/steps/{step}/done {done, good, scrap}` | **Solved in 2026.12.31.3**: `good` and `scrap` of a run; the plan does not count with them | Done | Uses it, and scrap as a stock correction of the raw part with a reason |
-| 7 | A standstill from 10:12 to 11:25 | 422 "A day must be a date" | 200, 73 minutes missing | Whole days. A repair of one hour cannot give its end when it begins (422 "The day it runs again is after today") |
-| 8 | Which machine began the step, which one stands: `machine_id` | Step: **solved in 2026.12.31.3**. Standstill: 422 | 200 | Name of the machine in the reason of the standstill |
+| 7 | A standstill from 10:12 to 11:25 | **Solved in 2026.12.31.7**: `kind: standstill` with a reason | Done | Not used yet: whole days for the group |
+| 8 | Which machine began the step, which one stands: `machine_id` | **Solved in 2026.12.31.3 and 2026.12.31.7** | Done | Name of the machine in the reason of the standstill |
 
-**Points 2 to 8 are one thing**, built in 2026.12.31.3 except for standstills ([what we found](report-for-core-2026-12-31.md#what-we-found-in-202612313)). We had recommended one report from the shop floor instead of seven extensions:
+**Points 2 to 8 are one thing**, built in 2026.12.31.3 and, for standstills, in 2026.12.31.7 ([what we found](report-for-core-2026-12-31.md#what-we-found-in-202612313)). We had recommended one report from the shop floor instead of seven extensions:
 
 ```
 PUT /v1/manufacturing/machine-reports/{id}        idempotent by id; needs manufacturing.workload.report

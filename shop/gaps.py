@@ -34,7 +34,7 @@ def main():
     steps, group = job()["steps"], shop.groups()["CNC-Drehen"]
     turning = steps[1]["id"]
     path = f"/manufacturing/workload/orders/{sales}/steps"
-    machine, second = name_id("machine", "CNC-Drehen", 0), name_id("machine", "CNC-Drehen", 1)
+    machine = name_id("machine", "CNC-Drehen", 0)
     shop.name_machines()
 
     def report(kind, begins, ends=None, **more):
@@ -52,11 +52,9 @@ def main():
               f" {json.dumps(request[2], ensure_ascii=False)[:230] if len(request) > 2 else ''}\n    -> {status} {Nabs.reason(answer) if status > 299 else ''}")
 
     gap("P1 a machine reports what it did", ("PUT", f"/manufacturing/machine-reports/{uuid.uuid4()}", report("run", "02:12", "03:25", good=40, scrap=2)))
-    gap("P1 a machine reports that it stood", ("PUT", f"/manufacturing/machine-reports/{uuid.uuid4()}", report("standstill", "03:40", "03:55")))
-    standstills = f"/manufacturing/machine-groups/{group}/standstills/"
-    gap("P1 a standstill from 10:12 to 11:25", ("PUT", standstills + str(uuid.uuid4()), {
-        "since": f"{today}T10:12:00Z", "ended": f"{today}T11:25:00Z", "reason": "Werkzeugbruch"}))
-    gap("P1 which machine stands", ("PUT", standstills + str(uuid.uuid4()), {"reason": "Werkzeugbruch", "ended": today, "machine_id": second}))
+    stood = report("standstill", "03:40", "04:53", reason="Werkzeugbruch")
+    del stood["step"]
+    gap("P1 a machine reports that it stood for 73 minutes", ("PUT", f"/manufacturing/machine-reports/{uuid.uuid4()}", stood))
     later = steps[-1]["id"]
     nabs.call("PUT", f"{path}/{later}/done", {"done": True})
     gap("P2 NABS doubts a last step that is done before the others", ("GET", "/workspace/order-checks"),

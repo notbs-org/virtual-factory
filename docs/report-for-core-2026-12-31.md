@@ -1,18 +1,18 @@
 # For the Core: what the workshop still needs
 
-31 December 2026, tested on 2026.12.31.6 (core `58d7cd7`, ui `3f6be78`); the browser was last looked at on 2026.12.31.3 and has not changed for the workshop since. Written for whoever builds it. Every request with its answer is in
+31 December 2026, tested on 2026.12.31.7 (core `e964b55`, ui `843e1a6`). Written for whoever builds it. Every request with its answer is in
 [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
-**In one sentence:** machines report their setup and run time since 2026.12.31.3, and it works; what is left first is the standstill by the minute.
+**In one sentence:** machines report their setup and run time since 2026.12.31.3, their standstills since 2026.12.31.7, and both work; to count them right, NABS needs to know when people work: shifts.
 
 | | What | Who | Priority |
 |---|---|---|---|
-| 1 | [Standstills by the minute, for one machine, with a reason](#1-standstills-by-the-minute) | Core, then UI | **P1** |
+| 1 | [Shifts](#1-shifts): when a group works, not only how many hours | Core, then UI | **P1**, for the maintainer to decide |
 | 2 | [Queue, rework, trial with a broken machine](#2-smaller-points) | Core | P2 |
 | 3 | [Machine reports in the browser](#3-in-the-browser): a chart of the day, corrections | UI | P2 |
-| 4 | Utilization, availability and OEE per group | Core | P3, after 1 |
+| 4 | Utilization, availability and OEE per group | Core | P3 |
 
-Solved since the last report: a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
+Solved since the last report: standstills of single machines by the minute with a reason (2026.12.31.7, core #1148, ui #969), numbers in the free purchase draft (#1149), a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
 (2026.12.31.1). Machine reports are missing in the release notes of 2026.12.31.3. The plan of the day after midnight can only be tested between 0 and 1 o'clock.
 
 ## What we found in 2026.12.31.3
@@ -23,7 +23,7 @@ Solved since the last report: a beginning that arrives late no longer opens a fi
 | Sent again | **Yes**, no sum changes |
 | Setup 20, run 130 in two parts | **Yes**, 20 and 130; the first report begins the step, and it is not done |
 | Overlap on one machine | **Yes**, 409 `machine_busy`, nothing stored. Of eight at the same moment one is taken |
-| Standstill of 73 minutes | **Not yet**: `kind: standstill` gets 422, the standstill of a group takes days |
+| Standstill of 73 minutes | **Yes since 2026.12.31.7**, 1.22 hours |
 | 40 good, 2 scrap | **Yes**, at the step; the stock does not move |
 | A company without named machines | **Yes**, groups without names look as before |
 | The workshop with one access instead of 36 | **Yes**, three weeks, 256 orders, `shop.check` finds no difference |
@@ -33,23 +33,41 @@ code of its own; the future is refused; the role *Werkstatt* may report; a repor
 the group, each machine with its order and since when, and at the step "Maschine: 0:08 h gerüstet, 2:44 h gelaufen · 109 gut · 1 Ausschuss". The names of
 machines stay when a person edits their group.
 
-## 1. Standstills by the minute
+## 1. Shifts
 
-**Today** `PUT …/machine-groups/{group}/standstills/{id}` takes days and a number of machines. A repair of one hour takes a whole day from the group, and which
-machine stands is only in the text of the reason. The shop reports it that way until there is something better.
+**Why now.** NABS knows how many hours a group works on a day, but not when. In December we wrote that hours per day are enough. That was true for a plan in
+days; it is not true any more since machines report to the minute (2026.12.31.7):
 
-**Proposal:** the same report as for work, without a step:
+| Machine group with 15 hours a day, in our shop from 6:00 to 21:00 | NABS takes away | Really lost |
+|---|---|---|
+| A machine stands from 2:00 to 4:00 at night | 2 hours | nothing |
+| It stands from yesterday 10:12 to today 7:00 | 7 hours of today | 1 hour of today |
+| It stands from 10:12 and nobody has ended it yet | all 15 hours of today | 10.8 hours, if it stays so until 21:00 |
+
+The same gap showed before: what happens after midnight in a night shift belongs to the shift of the evening, but NABS files it under the next day. And a second
+shift is entered today as "15 instead of 8 hours", which no foreman says.
+
+**Proposal, as small as it can be.** A company names its shifts once, and a machine group says on which days it works in which of them:
 
 ```
-PUT /v1/manufacturing/machine-reports/{id}
-{ "machine_id": "…", "kind": "standstill",
-  "from": "2026-12-30T10:12:00Z", "to": "2026-12-30T11:25:00Z",    without to while it goes on
-  "reason": "Werkzeugbruch" }                                      required
+shifts of the company:   [{ "id", "name": "Früh", "from": "06:00", "to": "14:00", "break_minutes": 30 },
+                          { "id", "name": "Nacht", "from": "22:00", "to": "06:00", "break_minutes": 30 }]     to before from: ends the next day
+machine group:           "shifts": [["früh","spät"], ["früh","spät"], …, [], []]                              Monday to Sunday, instead of hours
+exception of a group:    { "from", "through", "shifts": ["früh","spät","nacht"], "reason" }                   instead of hours
 ```
 
-- One machine stands or works, never both: the same 409 as today. A run ends when the standstill begins.
-- While it goes on, the workload counts with one machine less, as with a standstill of the group today; for a day that is known in advance the form for the group stays.
-- **Done when** a standstill from 10:12 to 11:25 takes 73 minutes from the group, not a day, and the machine shows its reason in the browser.
+- The hours of a day follow from the shifts. A group without shifts keeps its hours and works as today, so nobody has to change anything.
+- A standstill counts only where it falls into a shift; one that goes on counts from its beginning to the end of the last shift of today.
+- A night shift belongs to the day on which it begins, also in the plan, in "today" and in what is reported.
+- "Durchspielen" offers "a second shift from … through …" instead of a number of hours.
+- **On purpose not part of it:** which person works in which shift, shift swaps, bonuses, plans to the minute, shifts for a single machine. That stays out until
+  a company asks for it. The [roadmap](https://github.com/notbs-org/core/blob/main/ROADMAP.md) leaves shift models out of goal 7 and names them for later, so this is a decision of the maintainer.
+- **Done when**, for a group with 6:00 to 14:00 and 14:00 to 21:00: a standstill from 2:00 to 4:00 takes nothing, one from yesterday 10:12 to today 7:00 takes one hour of
+  today, one that began at 10:12 takes 10.8 hours (less the breaks), a report at 1:30 in a night shift counts for the evening before, and a group without shifts
+  gives the same numbers as before.
+
+**A question to decide first:** where a break lies. We would only subtract its minutes from the shift, not plan its time; a standstill in the break then counts, which is wrong by
+half an hour at most.
 
 ## 2. Smaller points
 
@@ -57,17 +75,19 @@ PUT /v1/manufacturing/machine-reports/{id}
 |---|---|---|
 | Queue in front of a group | The connector rebuilds the rule from its description | `GET …/machine-groups/{group}/queue` gives the steps in the order NABS plans them |
 | Rework | Only the office can add steps for missing pieces, by writing all steps anew | The role *Werkstatt* asks for a batch with pieces and reason; the office sees it marked as rework |
-| Free purchase draft (`manual-drafts`) | The price needs two decimals (`48` gets 400), the quantity must not have them (`2.50` gets 400), and the 400 names no field | Both are read like everywhere else since 2026.12.31.6 |
 | Trial with a broken machine | `workload:try` takes hours, not a standstill | It takes the same `standstills` as the real thing |
 
 ## 3. In the browser
 
 - **A chart of the day:** one line per machine with setup, run and gaps shows at one look where time was lost. The chart of the workload shows what is planned per
   week, nothing of what happened. The data is there: `GET /v1/manufacturing/machine-reports?machine_id=`.
+- **Machines that stand first.** Next to the group stands "1 von 5 in Betrieb · 2 im Stillstand"; which machine, since when and why opens with a click. In a group of five
+  the reason of the last one is below the edge of the list. Put those that stand at the top.
+- **A standstill of one machine** can only be reported and ended by a program. The button "Maschine steht" is still for the group and for whole days.
 - **Corrections** can neither be seen nor made in the browser; the history is only in the API.
 - **"Bitte prüfen"** stands below the long table of groups; whoever opens the page does not see their own mistake. A line at the top that leads there is enough.
 
 ## What we do not ask for
 
-No second plan, no change to working time of people, no MQTT or OPC UA in NABS, no planning on single machines, and nothing for this simulation alone: a company
+No second plan, no plan of people, no change to working time of people, no MQTT or OPC UA in NABS, no planning on single machines, and nothing for this simulation alone: a company
 with real machines needs the same.

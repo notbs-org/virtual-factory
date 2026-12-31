@@ -612,6 +612,28 @@ The same quotation sent again with `48` instead of `48.00` is the same (200), wi
 
 Still to be tested: the plan after midnight.
 
+## Checked again on 2026.12.31.7
+
+Core `e964b55`, ui `843e1a6`. **A machine can report that it stands**, with `kind: standstill` and a reason. Tried at "Fräsen 3-Achs", five machines with 15 hours a day.
+
+| Asked | Result |
+|---|---|
+| 1. From 10:12 to 11:25 | **Yes**, the group loses 1.22 hours: 73 minutes, rounded to hundredths. Sent again: no change |
+| 2. Standstill that goes on | **Yes**, the 15 hours of today are gone; ended at 11:25, 1.22 hours are missing. A beginning that arrives late does not open it again |
+| 3. Correction and taking back | **Yes**, corrected to 30 minutes 0.5 hours; with the end set to the beginning nothing is missing, also when it was still going on |
+| 4. Step still running, no reason | **Yes**, 409 `machine_busy` with the ID of the other report, also the other way round and for two standstills; of eight at once one is taken. Without a reason, with an empty one or one of 81 characters 422; also with a step or pieces, and for a run with a reason |
+| 5. Browser | **Yes, after a click.** Next to the group: "1 von 5 in Betrieb · 2 im Stillstand". A click shows machine, "Steht seit 31.12.2026, 10:12" and the reason, also on a phone; HTML in a reason is shown as text. The machines that stand are not at the top |
+| 6. The group stands too | **Yes**, one machine of the group for the day and its own standstill: 15 hours, not 16.2. The whole group stands and one reports itself: 75 hours, all of them, never less than nothing. Taken back, all hours return |
+| 7. Free purchase draft | **Yes**, `48` is saved as `48.00`, `2.50` as `2.5`; `2,50` and a price of `2.505` get 400. The same draft with the other spelling is the same (200) |
+
+What we noticed beyond that: NABS does not know when people work, so a standstill from 2:00 to 4:00 at night takes two hours, and one from yesterday 10:12 to today 7:00
+takes seven of today. With [shifts](report-for-core-2026-12-31.md#1-shifts) both would be right. And if the office enters one machine of a group as standing while *another* one
+reports 73 minutes itself, only the larger loss counts, because the office does not say which machine it means.
+
+The full round (workshop, full shop, role "Workshop", the 18 cases) is still running.
+
+Still to be tested: the plan after midnight.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
