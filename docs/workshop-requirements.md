@@ -1,6 +1,6 @@
 # What the workshop needs from NABS
 
-Asked of 2026.12.31.5 with `python3 -m shop.gaps`, which sends one request per point and prints the answer; run it again on
+Asked of 2026.12.31.6 with `python3 -m shop.gaps`, which sends one request per point and prints the answer; run it again on
 each release. Every point is a request the [simulated workshop](../shop/README.md) wanted to make and could not. The names of
 fields and paths are proposals. Nothing here is built in the connector instead, except where "today" says so.
 

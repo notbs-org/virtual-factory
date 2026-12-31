@@ -579,6 +579,39 @@ Core `389248e`, ui `3f6be78`. This release only changes the assistant, and for t
 mistakes with time. The same 7 of 9 points are missing, and a beginning that arrives late still opens a finished report again. Manufacturing, stock and sales
 did not change, so the 18 cases were not repeated. Still to be tested: the plan after midnight.
 
+## Checked again on 2026.12.31.6
+
+Core `58d7cd7`, ui `3f6be78`.
+
+**Solved: a finished machine report stays finished.** Its beginning was sent once more after the end, eight times at once, after the next report of the machine
+and after a correction of the end: always 200 with the finished report, with the same end, pieces and sums. The next report of the machine is taken. A beginning
+with another time that would overlap gets 409 `machine_busy`.
+
+**Numbers with zeros at the end are taken** and stored without them: `48.00` is read back as `48`, `2.50` as `2.5`.
+
+| Where | `48.00`, `2.50` | `2,50`, `02.50`, `.50`, `2.5e0`, text | More decimals, negative |
+|---|---|---|---|
+| Hours and minutes of a work step, hours of a machine group and its exceptions, trial | Yes | 422 | `2.505` and `-2.50`: 422 |
+| Hours in a calculation | Yes | 400 | 422 |
+| Prices in a calculation and a quotation | Yes | 400 | `2.505` is taken as a price, `-2.50` 422 |
+| Pieces in a quotation | `2.00` yes, `2.50` pieces 422 | 400 | 422 |
+| Purchase order to a supplier: price, pieces, hours | Yes | 400 (`2,50`) | Not tested |
+| Free purchase draft (`manual-drafts`): price | **Only with two decimals**: `48.00` yes, `48` 400 | 400 | 400 |
+| Free purchase draft: quantity | **Only without zeros at the end**: `2.5` yes, `2.50` 400 | 400 | `1.125` is taken |
+
+The same quotation sent again with `48` instead of `48.00` is the same (200), with `49` it is another one (409). A 400 does not say which field is wrong.
+
+| Test | Result |
+|---|---|
+| Three weeks of the permanent workshop | 275 orders, no difference |
+| People change the plan in NABS (`shop.changes`) | 10 of 10 |
+| The 18 cases with the assembly lines and the bridge | All pass |
+| The full shop | 43 of 43 late orders named, 5 called late that are not; 1,568 times booked |
+| The role "Workshop", and mistakes with time | As before |
+| What is missing (`shop.gaps`) | The same 7 of 9 |
+
+Still to be tested: the plan after midnight.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and

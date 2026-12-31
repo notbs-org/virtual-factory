@@ -57,6 +57,7 @@ PUT /v1/manufacturing/machine-reports/{id}
 |---|---|---|
 | Queue in front of a group | The connector rebuilds the rule from its description | `GET …/machine-groups/{group}/queue` gives the steps in the order NABS plans them |
 | Rework | Only the office can add steps for missing pieces, by writing all steps anew | The role *Werkstatt* asks for a batch with pieces and reason; the office sees it marked as rework |
+| Free purchase draft (`manual-drafts`) | The price needs two decimals (`48` gets 400), the quantity must not have them (`2.50` gets 400), and the 400 names no field | Both are read like everywhere else since 2026.12.31.6 |
 | Trial with a broken machine | `workload:try` takes hours, not a standstill | It takes the same `standstills` as the real thing |
 
 ## 3. In the browser
