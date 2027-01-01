@@ -677,6 +677,25 @@ by the minute (286 orders), changes by people 10 of 10, the full shop, the role 
 - The workshop (269 orders), changes by people (10 of 10), the full shop and the role "Workshop" show no difference, and all 18 cases pass.
 - `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
 
+## Shifts of the shop corrected, 1 January 2027
+
+Four mistakes of the shop, not of NABS, reported on `91f9af3`, each now has a test in [test_simulation.py](../shop/test_simulation.py) that fails on the version before:
+
+| | Before | Now, as NABS 2027.01.01.1 |
+|---|---|---|
+| 6:00 to 14:00 and 13:30 to 22:00, 30 minutes break each, also in exceptions | 930 minutes; 901 minutes of work were done in one day | 900; the last minute is made the next morning |
+| 22:00 to 6:00 and 5:30 to 13:30, 30 minutes break each | 900 minutes | 870 |
+| `Shop.hours()` for 6:00 to 14:00 and 8:00 to 16:00 | 16 hours | 10 |
+| A step set to a day whose first shift begins at 5:30 | began at 6:00 | begins at 5:30 |
+| Time lapse at 5:50 in an early shift | showed the shift that had begun at 5:30 | shows the next day |
+
+Found on the way: work outside that was sent off before 6:00 in an early shift was due back a day too early.
+
+- 2,688 days with random shifts, half of them exceptions: the shop and NABS have the same minutes on every one.
+- A shop with overlapping shifts in six groups, moved from the journal of `91f9af3` in the middle of a shift while a machine stood: 435 orders, no difference.
+- Back to `91f9af3` and forward again with the same journal: 428 orders, no difference.
+- The workshop, 10 of 10 changes by people, the full shop and all 18 cases pass as before.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and

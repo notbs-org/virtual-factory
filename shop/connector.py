@@ -599,16 +599,16 @@ class Factory:
         """Bring the shop in line with NABS. Orders with reports on their way are compared next time."""
         groups, found, orders, ready = seen
         names = {group["id"]: group["name"] for group in groups["groups"]}
-        spans = {one["id"]: span(one) for one in groups.get("shifts", [])}
+        shifts = {one["id"]: one for one in groups.get("shifts", [])}
         jobs, differences = self.shop.state["jobs"], []
         for group in groups["groups"]:
             if group["name"] in GROUPS:
                 week = [float(hours) for hours in group["hours"]]
                 self.shop.state["hours"][group["name"]] = {"week": week, "exceptions": [
                     {"from": one["from"], "through": one["through"], "hours": float(one["hours"]), "only_closed": all_closed(one, week)}
-                    | ({"shifts": [spans[own] for own in one["shifts"]]} if "shifts" in one else {}) for one in group.get("exceptions", [])]}
+                    | ({"shifts": spans([shifts[own] for own in one["shifts"]])} if "shifts" in one else {}) for one in group.get("exceptions", [])]}
                 if "shifts" in group:
-                    self.shop.state["hours"][group["name"]]["shifts"] = [[spans[own] for own in day] for day in group["shifts"]]
+                    self.shop.state["hours"][group["name"]]["shifts"] = [spans([shifts[own] for own in day]) for day in group["shifts"]]
                 if group["machines"] != GROUPS[group["name"]][0]:
                     differences.append({"number": group["name"], "what": "Maschinen", "shop": GROUPS[group["name"]][0], "nabs": group["machines"]})
         for key, (job, assembly) in found.items():
@@ -757,10 +757,30 @@ class Factory:
                 time.sleep(0.5)
 
 
-def span(shift):
-    """Beginning and end of a shift in minutes since midnight, without its break."""
-    start, end = (int(shift[key][:2]) * 60 + int(shift[key][3:]) for key in ("from", "to"))
-    return [start, end + (1440 if end <= start else 0) - shift.get("break_minutes", 0)]
+def spans(shifts):
+    """When a machine works on a day with these shifts, in minutes since midnight, as many as NABS plans: time that two shifts
+    share counts once, also of the morning with the night before, and every break is taken off. Nobody knows where a break lies:
+    here at the end of its shift, before the next one takes over."""
+    clock, covered = {}, []
+    for shift in shifts:
+        start, end = (int(shift[key][:2]) * 60 + int(shift[key][3:]) for key in ("from", "to"))
+        minutes = range(start, end + (1440 if end <= start else 0))
+        covered.append({minute % 1440 for minute in minutes})
+        for minute in minutes:
+            clock[minute % 1440] = min(minute, clock.get(minute % 1440, minute))
+    for n, shift in enumerate(shifts):
+        alone = covered[n].difference(*covered[:n], *covered[n + 1:])
+        end = int(shift["to"][:2]) * 60 + int(shift["to"][3:])
+        last = sorted(clock, key=lambda minute: (minute not in alone, (end - 1 - minute) % 1440))
+        for minute in last[:shift.get("break_minutes", 0)]:
+            del clock[minute]
+    found = []
+    for minute in sorted(clock.values()):
+        if found and found[-1][1] == minute:
+            found[-1][1] += 1
+        else:
+            found.append([minute, minute + 1])
+    return found
 
 
 def all_closed(exception, week):

@@ -68,7 +68,7 @@ class Shop:
     # ---- hours ----
 
     def shift(self):
-        """The working day this minute belongs to, and its minutes since the shift began. Night belongs to the day before."""
+        """The day of the office, from 6 to 6 o'clock, and its minutes: customers, purchasing and work outside. Machines have `day()`."""
         since = self.now - datetime.timedelta(hours=SHIFT_START)
         return since.date(), since.hour * 60 + since.minute
 
@@ -78,7 +78,7 @@ class Shop:
 
     def spans(self, group, day):
         """When a group works on this day, in minutes since midnight: in its shifts, or its hours from 6 o'clock on. A night shift
-        ends the next day. Nobody knows where a break lies, so it is taken off the end."""
+        ends the next day."""
         plan = self.state["hours"][group]
         usual, special = plan["week"][day.weekday()], None
         shifts = plan["shifts"][day.weekday()] if plan.get("shifts") else None
@@ -86,16 +86,27 @@ class Shop:
             if one["from"] <= str(day) <= one["through"] and (usual or one["only_closed"]):
                 special, shifts = one["hours"], one.get("shifts")
         if shifts is not None:
-            return shifts
+            found = []  # a journal written before 2027 may still have shifts that overlap
+            for start, end in sorted(shifts):
+                if found and start < found[-1][1]:
+                    found[-1][1] = max(end, found[-1][1])
+                else:
+                    found.append([start, end])
+            return found
         return [[SHIFT_START * 60, round((SHIFT_START + (usual if special is None else special)) * 60)]]
 
     def works(self, group):
         """Whether the group works in this minute, also in the night shift of the day before."""
+        return self.day(group) is not None
+
+    def day(self, group):
+        """The working day the group works on in this minute; None if it does not work. Where a night shift and the next
+        morning share time, the new day has begun."""
         today, minute = self.now.date(), self.now.hour * 60 + self.now.minute
         if self.planned[0] != today:
-            self.planned = today, {one: [(start - back, end - back) for back in (0, 1440) for start, end in self.spans(one, today - back // 1440 * DAY)]
-                                   for one in GROUPS}
-        return any(start <= minute < end for start, end in self.planned[1][group])
+            self.planned = today, {one: [[(start - back * 1440, end - back * 1440) for start, end in self.spans(one, today - back * DAY)]
+                                         for back in (0, 1)] for one in GROUPS}
+        return next((today - back * DAY for back in (0, 1) if any(start <= minute < end for start, end in self.planned[1][group][back])), None)
 
     # ---- a minute ----
 
@@ -184,7 +195,8 @@ class Shop:
         elif own.get("days"):
             late = self.chance("outside", own["id"]).choices((0, 1, 3), (85, 10, 5))[0]
             job["status"], job["since"] = "outside", text(self.now)
-            job["back"] = str(later(self.shift()[0], own["days"] + late))
+            before = next((one["group"] for one in reversed(job["steps"]) if one["done"] and one.get("group")), None)
+            job["back"] = str(later(before and self.day(before) or self.shift()[0], own["days"] + late))
             own["begun"] = True
             self.happens("begun", job=job["id"], step=own["id"])
         else:
@@ -216,10 +228,10 @@ class Shop:
     def queue(self, group):
         """What waits in front of a group, in the order of NABS: a step a person put on a day, then what is due first."""
         if self.queues is None:
-            self.queues, today = {}, str(self.shift()[0])
+            self.queues, days = {}, {group: str(self.day(group) or "") for group in GROUPS}
             for job in self.state["jobs"].values():
                 own = self.step(job) if job["status"] == "waiting" else None
-                if own and (not own.get("start") or own["start"] <= today):
+                if own and (not own.get("start") or own["start"] <= days[own["group"]]):
                     self.queues.setdefault(own["group"], []).append((not own.get("start"), job["due"], job["number"], job["id"]))
             for waiting in self.queues.values():
                 waiting.sort()

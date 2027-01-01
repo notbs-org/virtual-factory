@@ -125,19 +125,100 @@ class Workshop(unittest.TestCase):
 
     def test_shifts_of_the_company_are_worked(self):
         shop = simulation.Shop(simulation.new(BEGAN, 1.75))
-        early, night = connector.span({"from": "05:30", "to": "13:30", "break_minutes": 30}), connector.span({"from": "22:00", "to": "06:00"})
-        shop.state["hours"]["Fräsen 3-Achs"] |= {"shifts": [[early, night]] * 5 + [[], []]}
+        early, night = {"from": "05:30", "to": "13:30", "break_minutes": 30}, {"from": "22:00", "to": "05:30"}
+        shop.state["hours"]["Fräsen 3-Achs"] |= {"shifts": [connector.spans([early, night])] * 5 + [[], []]}
         shop.state["hours"]["CNC-Drehen"] |= {"exceptions": [{"from": "2026-12-08", "through": "2026-12-08", "hours": 8, "only_closed": False,
-                                                              "shifts": [night]}]}
-        self.assertEqual((shop.hours("Fräsen 3-Achs", BEGAN.date()), shop.hours("CNC-Drehen", BEGAN.date() + DAY)), (15.5, 8))
+                                                              "shifts": connector.spans([night])}]}
+        self.assertEqual((shop.hours("Fräsen 3-Achs", BEGAN.date()), shop.hours("CNC-Drehen", BEGAN.date() + DAY)), (15, 7.5))
         open_at = {}
         for minute in range(0, 7 * 1440, 30):
             shop.now, shop.planned = BEGAN.replace(hour=0) + minute * simulation.MINUTE, (None, {})
             open_at[shop.now.strftime("%a %H:%M")] = shop.works("Fräsen 3-Achs"), shop.works("CNC-Drehen")
         mill = lambda *at: [open_at[one][0] for one in at]
-        self.assertEqual(mill("Mon 05:00", "Mon 05:30", "Mon 12:30", "Mon 13:00", "Mon 21:30", "Mon 22:00", "Tue 05:30"), [False, True, True, False, False, True, True])
-        self.assertEqual(mill("Sat 05:00", "Sat 06:00", "Sat 22:00", "Sun 23:00"), [True, False, False, False])
-        self.assertEqual([open_at[one][1] for one in ("Tue 12:00", "Tue 23:00", "Wed 05:30", "Wed 12:00")], [False, True, True, True])
+        self.assertEqual(mill("Mon 05:00", "Mon 05:30", "Mon 12:30", "Mon 13:00", "Mon 21:30", "Mon 22:00", "Tue 05:00", "Tue 05:30"), [False, True, True, False, False, True, True, True])
+        self.assertEqual(mill("Sat 05:00", "Sat 05:30", "Sat 22:00", "Sun 23:00"), [True, False, False, False])
+        self.assertEqual([open_at[one][1] for one in ("Tue 12:00", "Tue 23:00", "Wed 05:00", "Wed 12:00")], [False, True, True, True])
+
+    def in_shifts(self, *times, week=None, pause=30):
+        """A shop in which every group works in these shifts, without customers and breakdowns."""
+        day = connector.spans([{"from": one[:5], "to": one[6:], "break_minutes": pause} for one in times])
+        shop = simulation.Shop(simulation.new(BEGAN.replace(hour=0), busy=0, most=0))
+        for plan in shop.state["hours"].values():
+            plan["shifts"] = week(day) if week else [day] * 5 + [[], []]
+        return shop
+
+    def test_shifts_that_overlap_have_the_minutes_of_nabs(self):
+        """What NABS 2027.01.01.1 answers: shared time counts once, and every break is taken off."""
+        for pause, minutes, *times in (
+                (30, 900, "06:00-14:00", "14:00-22:00"), (30, 900, "06:00-14:00", "13:30-22:00"), (30, 900, "06:00-14:00", "13:45-22:00"),
+                (30, 870, "22:00-06:00", "05:30-13:30"), (0, 600, "06:00-14:00", "08:00-16:00"), (0, 1440, "06:00-14:15", "14:00-22:15", "22:00-06:15"),
+                (30, 420, "06:00-14:00", "08:00-12:00"), (30, 420, "06:00-14:00", "12:00-14:00"), (30, 450, "06:00-14:00"), (30, 0)):
+            with self.subTest(times=times, pause=pause):
+                shop = self.in_shifts(*times, pause=pause)
+                shop.advance(shop.now)
+                self.assertEqual(round(shop.hours("Sägen", BEGAN.date()) * 60), minutes)
+                week = 0
+                for minute in range(7 * 1440):
+                    shop.now = BEGAN.replace(hour=0) + minute * simulation.MINUTE
+                    week += shop.works("Sägen")
+                self.assertEqual(week, 5 * minutes)
+                exception = self.in_shifts()
+                exception.state["hours"]["Sägen"] = {"week": [8] * 5 + [0, 0], "exceptions": [
+                    {"from": "2026-12-07", "through": "2026-12-07", "hours": 1, "only_closed": False, "shifts": shop.state["hours"]["Sägen"]["shifts"][0]}]}
+                self.assertEqual([exception.hours("Sägen", BEGAN.date() + n * DAY) * 60 for n in (0, 1)], [minutes, 480])
+
+    def test_a_journal_of_the_version_before_counts_shared_time_once(self):
+        shop = self.in_shifts()
+        shop.state["hours"]["Sägen"]["shifts"] = [[[360, 840], [480, 960]]] * 5 + [[], []]
+        self.assertEqual(shop.hours("Sägen", BEGAN.date()), 10)
+
+    def finished(self, shop, minutes, **step):
+        """When an order with this much work at one machine is done, and when it began."""
+        shop.job({"id": "a", "number": "a", "order": "a", "article": "WS-SHAFT", "sku": "WS-SHAFT", "quantity": minutes - 1, "due": "2027-01-29",
+                  "steps": [{"id": "s", "title": "10 Sägen", "begun": False, "done": False, "group": "Sägen", "setup": 1, "piece": 1, "pieces": None, **step}]})
+        shop.material(shop.state["jobs"]["a"])
+        shop.chance = lambda *what: SimpleNamespace(lognormvariate=lambda *_: 1, gauss=lambda *_: 1, expovariate=lambda _: 1e9, random=lambda: 0.9)
+        shop.customers, events, guess = lambda *_: None, [], []
+        while shop.state["jobs"]["a"]["status"] != "ready" and shop.now < BEGAN + 7 * DAY:
+            events += shop.advance(shop.now + simulation.MINUTE)
+            if not guess:
+                guess += [shop.ends(machine) for machine in shop.state["machines"] if machine["work"]]
+        begun = next(one["at"] for one in events if one["kind"] == "works")
+        return begun, simulation.text(shop.now), guess[0]
+
+    def test_a_day_holds_no_more_work_than_nabs_plans(self):
+        for times in (("06:00-14:00", "13:30-22:00"), ("06:00-14:00", "13:45-22:00"), ("06:00-14:00", "14:00-22:00")):
+            with self.subTest(times=times):
+                self.assertEqual(self.finished(self.in_shifts(*times), 900)[1][:10], "2026-12-07")
+                began, done, guess = self.finished(self.in_shifts(*times), 901)
+                self.assertEqual((began, done[:13], simulation.text(guess)[:13]), ("2026-12-07T06:00", "2026-12-08T06", "2026-12-08T06"))
+
+    def test_an_early_shift_begins_orders_of_its_day(self):
+        for start in ({}, {"start": "2026-12-07"}):
+            self.assertEqual(self.finished(self.in_shifts("05:30-13:30"), 10, **start)[0], "2026-12-07T05:30")
+        self.assertEqual(self.finished(self.in_shifts("05:30-13:30"), 10, start="2026-12-08")[0], "2026-12-08T05:30")
+        # After midnight the night shift still belongs to the evening, until the early shift of the new day takes over.
+        self.assertEqual(self.finished(self.in_shifts("22:00-06:00"), 10, start="2026-12-08")[0], "2026-12-08T22:00")
+        self.assertEqual(self.finished(self.in_shifts("22:00-06:00", "05:30-13:30"), 10, start="2026-12-08")[0], "2026-12-08T05:30")
+
+    def test_work_outside_counts_from_the_day_of_the_shift(self):
+        shop = self.in_shifts("05:30-13:30")
+        shop.job({"id": "a", "number": "a", "order": "a", "article": "WS-SHAFT", "sku": "WS-SHAFT", "quantity": 1, "due": "2027-01-29", "steps": [
+            {"id": "s", "title": "10 Sägen", "begun": False, "done": False, "group": "Sägen", "setup": 1, "piece": 1, "pieces": None},
+            {"id": "o", "title": "20 Härten", "begun": False, "done": False, "days": 2, "pieces": None}]})
+        shop.material(shop.state["jobs"]["a"])
+        shop.advance(BEGAN)
+        self.assertEqual(shop.state["jobs"]["a"]["status"], "outside")
+        self.assertGreaterEqual(shop.state["jobs"]["a"]["back"], "2026-12-09")
+
+    def test_the_time_lapse_never_shows_a_shift_that_has_begun(self):
+        shop = self.in_shifts("05:30-13:30")
+        for now, day in (("07T05:00", 7), ("07T05:30", 8), ("07T05:50", 8), ("07T12:00", 8), ("11T05:50", 14), ("12T03:00", 14)):
+            shop.now = simulation.moment("2026-12-" + now)
+            self.assertEqual(preview.next_shift(shop)[0], BEGAN.replace(day=day, hour=5, minute=30), now)
+        night = self.in_shifts("22:00-06:00")
+        night.now = BEGAN.replace(hour=21)
+        self.assertEqual(preview.next_shift(night)[0], BEGAN.replace(hour=22))
 
     def test_a_standstill_goes_on_over_the_night_where_nabs_knows_the_shifts(self):
         state = simulation.new(BEGAN, 1.75)

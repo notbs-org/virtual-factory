@@ -11,14 +11,14 @@ STEP = 5  # minutes between two pictures
 
 
 def next_shift(shop):
-    """When the next working day begins and ends; None if everything is closed for two weeks."""
-    day = shop.shift()[0]
-    for _ in range(14):
-        day += DAY
+    """When the next working day begins and ends, never one that has begun; None if everything is closed for two weeks."""
+    for days in range(15):
+        day = shop.now.date() + days * DAY
         if spans := [span for group in GROUPS for span in shop.spans(group, day) if span[0] < span[1]]:
             midnight = datetime.datetime.combine(day, datetime.time())
             begins = midnight + min(start for start, _ in spans) * MINUTE
-            return begins, min(begins + DAY, midnight + max(end for _, end in spans) * MINUTE)
+            if begins > shop.now:
+                return begins, min(begins + DAY, midnight + max(end for _, end in spans) * MINUTE)
     return None
 
 
