@@ -694,14 +694,14 @@ Found on the way: work outside that was sent off before 6:00 in an early shift w
 - 2,688 days with random shifts, half of them exceptions: the shop and NABS have the same minutes on every one.
 - A shop with overlapping shifts in six groups, moved from the journal of `91f9af3` in the middle of a shift while a machine stood: 435 orders, no difference.
 - Back to `91f9af3` and forward again with the same journal: 428 orders, no difference.
-- The workshop, 10 of 10 changes by people, the full shop and all 18 cases pass as before.
+- The workshop, the full shop and all 18 cases pass as before. `shop.changes` did not run through: see [below](#checked-again-on-202701014).
 
 ## Checked again on 2027.01.01.2 and 2027.01.01.3
 
 - **Solved: [holidays for the whole company](report-for-core-2026-12-31.md#5-holidays-solved-in-202701012).** Two small things are left over there.
 - The shop closes on the holidays of NABS. With shifts, the calendar DE-BW and company holidays from 24 to 28 December set in the middle of the work: 337 orders, no difference, and nothing began on those days but in the night shift of the evening before.
 - The full shop on 2027.01.01.3 is as before: 43 of 43 late orders, 5 falsely late. The demo data has the calendar DE-BW since 2027.01.01.2; `tests/workshop.py` knows no holidays and takes it out, otherwise 36 are falsely late.
-- All 18 cases, 10 of 10 changes by people and the role "Workshop" pass on 2027.01.01.2; manufacturing, stock and sales are the same in 2027.01.01.3.
+- All 18 cases and the role "Workshop" pass on 2027.01.01.2; `shop.changes` did not run through: see [below](#checked-again-on-202701014); manufacturing, stock and sales are the same in 2027.01.01.3.
 - 2027.01.01.3: 32 templates for article classes; 25 could be created as they are, the other 7 the demo company has already with other attributes. The new units are there.
 - `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
 
@@ -712,6 +712,14 @@ had no page and did not see it. Now the start of the page with a new and with an
 on the page left out steps with a start day; it shows them again.
 
 One group, two machines, 6:00 to 14:00 with a break of 30 minutes, hours of a machine in the week of 4 January 2027, the shop as NABS: 37.5 without holidays, 30 with DE-BW, 15 with company holidays on 7 and 8 January as well.
+
+## Checked again on 2027.01.01.4
+
+- New: the customer's own order number with a new order and in the directory of orders. Found by both lists, in capital letters or not, also when two orders have the same number; part of a number finds nothing; empty and longer than 60
+  characters are refused. A number saved with small letters ("Po-77 x") is found only as it was saved, not as "PO-77 X"; so says the contract.
+- The workshop, 10 of 10 changes by people, the full shop (43 of 43 late orders, 5 falsely late), the role "Workshop" and all 18 cases pass. Manufacturing is the same as in 2027.01.01.3, so what is left over there is too.
+- **Corrected:** this report said 10 of 10 changes by people for our versions `96cc310` and `6cd4c9d`. In truth `shop.changes` broke off after its first check, for the same reason as the page after a start, and we overlooked it.
+  Since `0de4077` it runs through again. Its check of the second shift expected work on New Year's Day; it now takes the next day on which the company is open.
 
 ## Run it again
 

@@ -1,6 +1,6 @@
 # For the Core: what the workshop still needs
 
-31 December 2026 and 1 January 2027, tested on 2026.12.31.7 to 2027.01.01.3 (core `3b14f0a`, ui `74ec026`). Written for whoever builds it. Every request with its answer is in
+31 December 2026 and 1 January 2027, tested on 2026.12.31.7 to 2027.01.01.4 (core `75ba5f1`, ui `4fe2e49`). Written for whoever builds it. Every request with its answer is in
 [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
 **In one sentence:** machines report their setup and run time since 2026.12.31.3, their standstills since 2026.12.31.7, their standstills are counted within the shifts since 2026.12.31.10, and all of it works.
