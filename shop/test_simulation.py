@@ -233,6 +233,49 @@ class Workshop(unittest.TestCase):
         del shop.state["hours"]["Sägen"]["exceptions"][1]
         self.assertEqual(preview.next_shift(shop)[0], BEGAN.replace(day=9, hour=5, minute=30))
 
+    def test_a_week_with_a_holiday_has_the_hours_of_nabs(self):
+        """DE-BW, 6:00 to 14:00 with a break of 30 minutes: 30 hours in the week of 4 January 2027, not 37.5; company holidays alike."""
+        week = [datetime.date(2027, 1, 4) + n * DAY for n in range(7)]
+        for closed, hours in (([], 37.5), (["2027-01-06"], 30), (["2027-01-05", "2027-01-06", "2027-01-07"], 15)):
+            shop = self.in_shifts("06:00-14:00")
+            shop.state["closed"], shop.now = closed, datetime.datetime(2027, 1, 4)
+            self.assertEqual(sum(shop.hours("Sägen", day) for day in week), hours)
+            worked = 0
+            shop.advance(shop.now)
+            for _ in range(7 * 1440):
+                worked += shop.works("Sägen")
+                shop.now += simulation.MINUTE
+            self.assertEqual(worked / 60, hours)
+        machine = shop.state["machines"][0]  # eight hours of work on Monday at 12:00 end after the company holidays
+        machine["work"], shop.now = {"setup_left": 0, "piece": 1, "pieces": 480, "good": 0, "scrap": 0, "ready": 0, "phase": 0}, datetime.datetime(2027, 1, 4, 12)
+        self.assertEqual(shop.ends(machine), datetime.datetime(2027, 1, 8, 12, 30))
+        shop.now = datetime.datetime(2027, 1, 4, 15)
+        self.assertEqual(preview.next_shift(shop)[0], datetime.datetime(2027, 1, 8, 6))
+
+    def test_the_page_shows_a_shop_that_has_not_moved_yet(self):
+        """After a start the page is there before the first minute, and it shows the same as before the stop."""
+        shop = self.in_shifts("06:00-14:00")
+        self.assertEqual(len(server.snapshot(shop, "")["machines"]), 36)
+        for name, start in (("a", "2026-12-07"), ("b", "2026-12-09")):
+            shop.job({"id": name, "number": name, "order": name, "article": "WS-SHAFT", "sku": "WS-SHAFT", "quantity": 1, "due": "2027-01-29", "steps": [
+                {"id": name, "title": "10 Sägen", "begun": False, "done": False, "group": "Sägen", "setup": 1, "piece": 1, "pieces": None, "start": start}]})
+            shop.material(shop.state["jobs"][name])
+        for now in (BEGAN.replace(hour=12), BEGAN.replace(hour=23), BEGAN + 5 * DAY):  # at work, in the evening, on Saturday
+            shop.state["now"] = simulation.text(now)
+            fresh = simulation.Shop(json.loads(json.dumps(shop.state)))
+            first = server.snapshot(fresh, "")
+            self.assertEqual(first["queues"]["Sägen"]["count"], 1 + (now.day == 12))
+            fresh.advance(fresh.now)
+            self.assertEqual(server.snapshot(fresh, ""), first)
+
+    def test_the_web_page_starts_with_a_new_journal_and_an_old_one(self):
+        office = SimpleNamespace(zone=zoneinfo.ZoneInfo("Europe/Berlin"), nabs=None, reader=None, retell=lambda *_: None)
+        with tempfile.TemporaryDirectory() as folder:
+            for _ in range(2):
+                factory = connector.Factory(folder + "/shop.db", office)
+                self.assertIn(b'"machines"', server.Page(factory).event)
+                factory.journal.db.close()
+
     def test_public_holidays_are_those_of_the_region_and_stay_when_they_are_over(self):
         answer = {"countries": [{"code": "DE", "days": [{"day": "2027-01-06", "name": "A", "regions": ["BW", "BY"]}, {"day": "2027-03-26", "name": "B"}]}]}
         calls, state, at = [], {}, [datetime.datetime(2027, 1, 5)]

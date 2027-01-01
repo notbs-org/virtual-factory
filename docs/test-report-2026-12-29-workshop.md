@@ -705,6 +705,14 @@ Found on the way: work outside that was sent off before 6:00 in an early shift w
 - 2027.01.01.3: 32 templates for article classes; 25 could be created as they are, the other 7 the demo company has already with other attributes. The new units are there.
 - `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
 
+## The page after a start, 1 January 2027
+
+A mistake of the shop since `96cc310`: after a start the web page stayed away with `'Shop' object has no attribute 'planned'`, because the page asks for the queue before the first minute has passed. The workshop itself went on. Our runs
+had no page and did not see it. Now the start of the page with a new and with an old journal is a test, and it was tried with a new journal, a restart and the time lapse on NABS 2027.01.01.3. In the evening and at the weekend the queue
+on the page left out steps with a start day; it shows them again.
+
+One group, two machines, 6:00 to 14:00 with a break of 30 minutes, hours of a machine in the week of 4 January 2027, the shop as NABS: 37.5 without holidays, 30 with DE-BW, 15 with company holidays on 7 and 8 January as well.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and

@@ -43,7 +43,7 @@ Missing: a machine that is not simulated, and everything in the list of requirem
 
 | Test | Result |
 |---|---|
-| `shop.test_simulation`, without NABS | 23 of 23: four weeks give the same events and the same state after any restart; at least 330 orders; pieces, scrap and minutes add up; one machine does one job at a time, and its reports do not overlap; a journal of the version before goes on |
+| `shop.test_simulation`, without NABS | 26 of 26: four weeks give the same events and the same state after any restart; at least 330 orders; pieces, scrap and minutes add up; one machine does one job at a time, and its reports do not overlap; a journal of the version before goes on |
 | `shop.trouble` on 2026.12.30.12: three weeks in 309 seconds | **346 orders, killed 32 times, NABS away 22 times.** Of 18,688 requests 580 got a 503, 535 were booked but the answer was lost, 423 met a server that was away. Result: **no booking lost, none twice.** Equal in both systems: finished pieces, minutes and shipments of 346 orders, begin and end of 894 steps, minutes of 871 steps, 13 raw parts, 19 groups. No report was refused |
 | The same with another seed on 2026.12.30.14 | 324 orders, killed 29 times, NABS away 24 times, no difference |
 | The same with another seed on 2026.12.30.11 | 346 orders, killed 31 times, NABS away 28 times, no difference |

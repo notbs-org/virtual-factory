@@ -48,6 +48,7 @@ def new(began, busy=0.85, seed=7, most=150, keep=7, name="shop"):
 class Shop:
     def __init__(self, state):
         self.state, self.events = state, []
+        self.planned, self.queues = (None, {}), None
         self.now = moment(state["now"])
 
     def chance(self, *what):
@@ -242,7 +243,7 @@ class Shop:
     def queue(self, group):
         """What waits in front of a group, in the order of NABS: a step a person put on a day, then what is due first."""
         if self.queues is None:
-            self.queues, days = {}, {group: str(self.day(group) or "") for group in GROUPS}
+            self.queues, days = {}, {group: str(self.day(group) or self.shift()[0]) for group in GROUPS}
             for job in self.state["jobs"].values():
                 own = self.step(job) if job["status"] == "waiting" else None
                 if own and (not own.get("start") or own["start"] <= days[own["group"]]):
