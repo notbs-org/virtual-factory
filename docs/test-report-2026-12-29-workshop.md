@@ -674,7 +674,7 @@ by the minute (286 orders), changes by people 10 of 10, the full shop, the role 
 ## Checked again on 2027.01.01.1
 
 - **Solved: [the best suggestion for more hours](report-for-core-2026-12-31.md#4-what-would-help-solved-in-202701011), [shifts that overlap, and shifts that stay](report-for-core-2026-12-31.md#1-shifts-solved-in-2026123110)** when a program leaves them out.
-- The workshop (269 orders), changes by people (10 of 10), the full shop and the role "Workshop" show no difference. The 18 cases are still running.
+- The workshop (269 orders), changes by people (10 of 10), the full shop and the role "Workshop" show no difference, and all 18 cases pass.
 - `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
 
 ## Run it again
