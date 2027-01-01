@@ -721,6 +721,17 @@ One group, two machines, 6:00 to 14:00 with a break of 30 minutes, hours of a ma
 - **Corrected:** this report said 10 of 10 changes by people for our versions `96cc310` and `6cd4c9d`. In truth `shop.changes` broke off after its first check, for the same reason as the page after a start, and we overlooked it.
   Since `0de4077` it runs through again. Its check of the second shift expected work on New Year's Day; it now takes the next day on which the company is open.
 
+## Checked again on 2027.01.01.5 and 2027.01.01.6
+
+- **Solved in 2027.01.01.5: "What would help" suggests no day the company is closed.** Details are in the [report for the Core](report-for-core-2026-12-31.md#5-holidays-solved-in-202701012). Left over there: public holidays that are over cannot be read.
+- 2027.01.01.5: 37 templates for article classes; 30 could be created as they are, the other 7 the demo company has already with other attributes. The payment reminder is not tested.
+- 2027.01.01.6: only administrators rename articles. Accesses with one of the other six roles get 403 and the name stays; the administrator can, and a second time with the old revision is refused (409). The proposal of the assistant and the
+  file import are not tested.
+- The workshop, 10 of 10 changes by people, the full shop (43 of 43 late orders, 5 falsely late) and the role "Workshop" pass on both versions.
+- On 2027.01.01.5 17 of the 18 cases passed at once. In `parallel` line 1 paused once for a moment, as on earlier versions; four more runs there and five on 2027.01.01.6 passed. We do not know the cause. The other 17 were not repeated on
+  2027.01.01.6: manufacturing, stock and sales are the same there.
+- `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
