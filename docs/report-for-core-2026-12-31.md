@@ -1,19 +1,19 @@
 # For the Core: what the workshop still needs
 
-31 December 2026, tested on 2026.12.31.7 to 2026.12.31.10 (core `162f6a7`, ui `22dfa57`). Written for whoever builds it. Every request with its answer is in
+31 December 2026 and 1 January 2027, tested on 2026.12.31.7 to 2027.01.01.1 (core `fd7e61f`, ui `e76e429`). Written for whoever builds it. Every request with its answer is in
 [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
 **In one sentence:** machines report their setup and run time since 2026.12.31.3, their standstills since 2026.12.31.7, their standstills are counted within the shifts since 2026.12.31.10, and all of it works.
 
 | | What | Who | Priority |
 |---|---|---|---|
-| 1 | [Shifts](#1-shifts-solved-in-2026123110): **solved in 2026.12.31.10**; two shifts that overlap are counted twice | Core | P2, small |
-| 2 | [Expected end of a standstill, queue, rework, trial with a broken machine](#2-smaller-points) | Core | P2 |
-| 3 | [Machine reports in the browser](#3-in-the-browser): a chart of the day, corrections | UI | P2 |
-| 4 | ["What would help"](#4-what-would-help-misses-the-best-way) looks at three machine groups only and misses the best way | Core, one line | **P1**, small |
-| 5 | Utilization, availability and OEE per group | Core | P3 |
+| – | [Shifts](#1-shifts-solved-in-2026123110) | **Solved** in 2026.12.31.10, the two small things left over in 2027.01.01.1 | |
+| 1 | [Expected end of a standstill, queue, rework, trial with a broken machine](#2-smaller-points) | Core | P2 |
+| 2 | [Machine reports in the browser](#3-in-the-browser): a chart of the day, corrections | UI | P2 |
+| – | ["What would help"](#4-what-would-help-solved-in-202701011) finds the best way | **Solved** in 2027.01.01.1 | |
+| 3 | Utilization, availability and OEE per group | Core | P3 |
 
-Solved since the last report: shifts (2026.12.31.10, core #1153, ui #976), standstills of single machines by the minute with a reason (2026.12.31.7, core #1148, ui #969), numbers in the free purchase draft (#1149), a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
+Solved since the last report: shifts that overlap, shifts that stay, the best suggestion (2027.01.01.1, core #1155 and #1154, ui #977), shifts (2026.12.31.10, core #1153, ui #976), standstills of single machines by the minute with a reason (2026.12.31.7, core #1148, ui #969), numbers in the free purchase draft (#1149), a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
 (2026.12.31.1). Machine reports are missing in the release notes of 2026.12.31.3. The plan of the day after midnight is right for the role *Werkstatt* too (tested at 0:05 on 2026.12.31.9).
 
 ## What we found in 2026.12.31.3
@@ -56,14 +56,10 @@ We tested it between midnight and 6 o'clock, so the night cases are real:
 | "Durchspielen" with a Saturday in the early shift | 7.5 hours more | 7.5 more |
 | Our workshop gets early, late and night shifts while it runs, and goes on for ten days | no difference | 352 orders, no difference |
 
-**Left over**
+**Solved in 2027.01.01.1**
 
-- **Two shifts that overlap are counted twice.** A group in 6:00 to 14:00 and 8:00 to 16:00 gets 16 hours a day per machine, but there are only 10 on the clock. The plan then
-  promises too much. A few minutes to hand over are normal, `HAND_OVER` in `shifts.rs` already allows 60 for the suggestions. *Done when* the minutes that two shifts of a group share count once,
-  or a group cannot take two shifts that share more than the hand-over.
-- **Whoever saves machine groups without `shifts` deletes them or is refused.** A program from before shifts that sends a group back as it read it gets 422. One that sends only the fields it knows deletes
-  all shifts of the company, with 200. The contract says so ("absent means none"), but nobody notices. *Done when* a missing `shifts` leaves them as they are, and `[]` deletes them.
-  Our workshop had the first case; it sends them along now.
+- Time that two shifts share counts once: 6:00 to 14:00 and 8:00 to 16:00 are 10 hours, 22:00 to 6:00 and 5:00 to 13:00 are 15. A standstill from 6:30 to 8:30 in two shifts that share 7 to 8 o'clock takes 2 hours.
+- Shifts stay when a program saves machine groups without them, `[]` deletes them, and a shift in use cannot be deleted. A program that leaves out the shifts *of a group* still turns them into plain hours; the hours stay right.
 
 ## 2. Smaller points
 
@@ -84,29 +80,21 @@ We tested it between midnight and 6 o'clock, so the night cases are real:
 - **Corrections** can neither be seen nor made in the browser; the history is only in the API.
 - **"Bitte prüfen"** stands below the long table of groups; whoever opens the page does not see their own mistake. A line at the top that leads there is enough.
 
-## 4. "What would help" misses the best way
+## 4. "What would help": solved in 2027.01.01.1
 
-New in 2026.12.31.9: the workload suggests Saturdays or a second shift where that makes fewer orders late. A very good idea, and what it says is true: with 349 orders,
-48 of them late, both suggestions brought exactly what they promised when we tried them out, one week less brought nothing, and "Durchspielen" opens
-with the hours filled in, also on a phone. The page still takes 0.08 seconds.
-
-But the best way is not among them. We tried every machine group for twelve weeks:
+The workload suggests Saturdays or a second shift where that makes fewer orders late. In 2026.12.31.9 it looked at the first three machine groups only and missed the best way. Now, with 349 orders
+and 48 of them late, its three suggestions are the three best of all we tried at every machine group for twelve weeks:
 
 | | Fewer late orders | Suggested |
 |---|---|---|
-| Second shift at **Entgraten** | **11** | **no** |
-| Second shift at Schweißen | 6 | no |
-| Saturdays at Schweißen | 5 | no |
-| Second shift at Rundschleifen | 4 | yes, as the best |
-| Second shift at Bohrwerk | 4 | no |
-| Saturday at Senkerodieren | 1 | yes |
+| Second shift at Entgraten, 3 weeks | 11 | first |
+| Second shift at Schweißen, 2 weeks | 6 | second |
+| Saturdays at Schweißen, 2 weeks | 5 | third |
+| Second shift at Rundschleifen or Bohrwerk | 4 | no, there are better ones |
 
-**Cause:** `services/manufacturing/src/workload/relief.rs` takes the first three machine groups *in the order of the list* at which late orders wait (`.take(MOST)`). Here these
-were Sägen, where nothing helps, Rundschleifen and Senkerodieren. Schweißen, Abkanten and Entgraten come later in the list and are never looked at.
-**Proposal:** look at all of them and keep the three best at the end, as `truncate(MOST)` already does. Up to 30 trials fit into the 0.08 seconds of today, so there is room.
-**Done when** the best suggestion does not depend on the order in which the groups were entered.
+Each brings exactly what it promises when tried out, and with one week less it brings fewer. The page takes 0.1 seconds, before it was 0.08.
 
-A small thing: the suggested second shift begins today and includes 1 January. Public holidays are only known if somebody enters them at each group.
+A small thing: the suggested second shift begins today, here on 1 January. Public holidays are only known if somebody enters them at each group.
 
 ## What we do not ask for
 

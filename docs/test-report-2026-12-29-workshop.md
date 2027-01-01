@@ -658,7 +658,7 @@ by the minute (286 orders), changes by people 10 of 10, the full shop, the role 
 ## Checked again on 2026.12.31.9
 
 - **Solved: the plan after midnight.** At 0:05 on 1 January the office and the role "Workshop" both got `today` 2027-01-01, and the same dates for all 391 orders.
-- **New: "What would help"** suggests Saturdays or a second shift. The numbers are right, but [the best way is missing](report-for-core-2026-12-31.md#4-what-would-help-misses-the-best-way).
+- **New: "What would help"** suggests Saturdays or a second shift. The numbers are right, but [the best way is missing](report-for-core-2026-12-31.md#4-what-would-help-solved-in-202701011).
 - The whole round shows no difference: three weeks of the shop, changes by people 10 of 10, the full shop, the role "Workshop", all 18 cases.
 
 ## Checked again on 2026.12.31.10
@@ -669,6 +669,12 @@ by the minute (286 orders), changes by people 10 of 10, the full shop, the role 
 - "What would help" still misses the best way: a second shift at Entgraten saves 11 orders, the best suggestion 4.
 - The whole round: three weeks of the shop with 255 orders and no difference, changes by people 10 of 10, the full shop and the role "Workshop" as before. 17 of the 18 cases passed at once. In `parallel` line 1 paused
   once for a moment, with all numbers right; five more runs at the same speed passed. The same happened on two earlier versions.
+- `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
+
+## Checked again on 2027.01.01.1
+
+- **Solved: [the best suggestion for more hours](report-for-core-2026-12-31.md#4-what-would-help-solved-in-202701011), [shifts that overlap, and shifts that stay](report-for-core-2026-12-31.md#1-shifts-solved-in-2026123110)** when a program leaves them out.
+- The workshop (269 orders), changes by people (10 of 10), the full shop and the role "Workshop" show no difference. The 18 cases are still running.
 - `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
 
 ## Run it again
