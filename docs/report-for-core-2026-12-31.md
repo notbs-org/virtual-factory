@@ -1,6 +1,6 @@
 # For the Core: what the workshop still needs
 
-31 December 2026 and 1 January 2027, tested on 2026.12.31.7 to 2027.01.01.1 (core `fd7e61f`, ui `e76e429`). Written for whoever builds it. Every request with its answer is in
+31 December 2026 and 1 January 2027, tested on 2026.12.31.7 to 2027.01.01.3 (core `3b14f0a`, ui `74ec026`). Written for whoever builds it. Every request with its answer is in
 [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
 **In one sentence:** machines report their setup and run time since 2026.12.31.3, their standstills since 2026.12.31.7, their standstills are counted within the shifts since 2026.12.31.10, and all of it works.
@@ -11,9 +11,10 @@
 | 1 | [Expected end of a standstill, queue, rework, trial with a broken machine](#2-smaller-points) | Core | P2 |
 | 2 | [Machine reports in the browser](#3-in-the-browser): a chart of the day, corrections | UI | P2 |
 | – | ["What would help"](#4-what-would-help-solved-in-202701011) finds the best way | **Solved** in 2027.01.01.1 | |
-| 3 | Utilization, availability and OEE per group | Core | P3 |
+| 3 | [Holidays](#5-holidays-solved-in-202701012): a suggestion for a closed day, days that are over | Core | P3 |
+| 4 | Utilization, availability and OEE per group | Core | P3 |
 
-Solved since the last report: shifts that overlap, shifts that stay, the best suggestion (2027.01.01.1, core #1155 and #1154, ui #977), shifts (2026.12.31.10, core #1153, ui #976), standstills of single machines by the minute with a reason (2026.12.31.7, core #1148, ui #969), numbers in the free purchase draft (#1149), a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
+Solved since the last report: holidays for the whole company (2027.01.01.2, core #1162, ui #983), shifts that overlap, shifts that stay, the best suggestion (2027.01.01.1, core #1155 and #1154, ui #977), shifts (2026.12.31.10, core #1153, ui #976), standstills of single machines by the minute with a reason (2026.12.31.7, core #1148, ui #969), numbers in the free purchase draft (#1149), a beginning that arrives late no longer opens a finished report again (2026.12.31.6, core #1145), machine reports (#1137, ui #957), own time mistakes in "Bitte prüfen" (2026.12.31.2), the order board for the role *Werkstatt*
 (2026.12.31.1). Machine reports are missing in the release notes of 2026.12.31.3. The plan of the day after midnight is right for the role *Werkstatt* too (tested at 0:05 on 2026.12.31.9).
 
 ## What we found in 2026.12.31.3
@@ -94,7 +95,15 @@ and 48 of them late, its three suggestions are the three best of all we tried at
 
 Each brings exactly what it promises when tried out, and with one week less it brings fewer. The page takes 0.1 seconds, before it was 0.08.
 
-A small thing: the suggested second shift begins today, here on 1 January. Public holidays are only known if somebody enters them at each group.
+## 5. Holidays: solved in 2027.01.01.2
+
+Country, region and company holidays are set once; machine groups, shifts, working days and delivery dates follow, other hours for that day alone open it, and a program that leaves them out changes nothing. The weekly hours of 16
+machine groups in 2,304 weeks, with random holidays of six countries and random other hours, are what the shop works out. Two small things:
+
+- **"What would help" suggests a second shift on a day the company is closed.** On 1 January with the calendar DE-BW, the table says "zu" for week 53, and above it the first suggestion is a second shift "KW 53–1" from 1 January on, 16 hours.
+  Tried out, that would open the holiday. Without it each suggestion helps as much (9, 8 and 6 orders). `works()` in `relief.rs` looks at the hours of the weekday only and not at the holidays. From reading the code, a Saturday that is a
+  holiday, such as 1 May 2027, would be suggested too.
+- **Public holidays that are over cannot be read.** `holiday-calendars` begins with today. A program that compares the past or was off for a while does not learn that yesterday was one. Ten days back would do; our shop keeps what it read before.
 
 ## What we do not ask for
 

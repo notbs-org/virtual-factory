@@ -31,7 +31,7 @@ hand its events to the same journal; the simulation takes that place today.
 | Good pieces | Per order, as completions; per step with the machine reports |
 | Scrap | At the step with the machine reports, as a stock correction with a reason, and a remake batch as additional steps |
 | Standstill with cause | Yes, by the minute and for the machine itself; where NABS knows no shifts, it ends in the evening and begins again in the morning |
-| Plans changed in NABS | Quantity, date, cancellation, steps, `start` of a step, hours and second shifts, orders entered by the office |
+| Plans changed in NABS | Holidays, quantity, date, cancellation, steps, `start` of a step, hours and second shifts, orders entered by the office |
 | Outage of network or server | The shop goes on, reports wait in order and follow |
 | Restart | State and reports in one SQLite transaction; goes on where it stopped and makes up for the time |
 | Booked once | Every report has an ID that follows from what it is about |
@@ -43,7 +43,7 @@ Missing: a machine that is not simulated, and everything in the list of requirem
 
 | Test | Result |
 |---|---|
-| `shop.test_simulation`, without NABS | 21 of 21: four weeks give the same events and the same state after any restart; at least 330 orders; pieces, scrap and minutes add up; one machine does one job at a time, and its reports do not overlap; a journal of the version before goes on |
+| `shop.test_simulation`, without NABS | 23 of 23: four weeks give the same events and the same state after any restart; at least 330 orders; pieces, scrap and minutes add up; one machine does one job at a time, and its reports do not overlap; a journal of the version before goes on |
 | `shop.trouble` on 2026.12.30.12: three weeks in 309 seconds | **346 orders, killed 32 times, NABS away 22 times.** Of 18,688 requests 580 got a 503, 535 were booked but the answer was lost, 423 met a server that was away. Result: **no booking lost, none twice.** Equal in both systems: finished pieces, minutes and shipments of 346 orders, begin and end of 894 steps, minutes of 871 steps, 13 raw parts, 19 groups. No report was refused |
 | The same with another seed on 2026.12.30.14 | 324 orders, killed 29 times, NABS away 24 times, no difference |
 | The same with another seed on 2026.12.30.11 | 346 orders, killed 31 times, NABS away 28 times, no difference |

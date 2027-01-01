@@ -696,6 +696,15 @@ Found on the way: work outside that was sent off before 6:00 in an early shift w
 - Back to `91f9af3` and forward again with the same journal: 428 orders, no difference.
 - The workshop, 10 of 10 changes by people, the full shop and all 18 cases pass as before.
 
+## Checked again on 2027.01.01.2 and 2027.01.01.3
+
+- **Solved: [holidays for the whole company](report-for-core-2026-12-31.md#5-holidays-solved-in-202701012).** Two small things are left over there.
+- The shop closes on the holidays of NABS. With shifts, the calendar DE-BW and company holidays from 24 to 28 December set in the middle of the work: 337 orders, no difference, and nothing began on those days but in the night shift of the evening before.
+- The full shop on 2027.01.01.3 is as before: 43 of 43 late orders, 5 falsely late. The demo data has the calendar DE-BW since 2027.01.01.2; `tests/workshop.py` knows no holidays and takes it out, otherwise 36 are falsely late.
+- All 18 cases, 10 of 10 changes by people and the role "Workshop" pass on 2027.01.01.2; manufacturing, stock and sales are the same in 2027.01.01.3.
+- 2027.01.01.3: 32 templates for article classes; 25 could be created as they are, the other 7 the demo company has already with other attributes. The new units are there.
+- `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and

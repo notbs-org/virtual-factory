@@ -8,6 +8,7 @@ sending it twice books it once.
 import concurrent.futures
 import datetime
 import decimal
+import itertools
 import json
 import os
 import sqlite3
@@ -22,7 +23,7 @@ import zoneinfo
 
 from shop import simulation
 from shop.simulation import name_id
-from tests.workshop import DAY, GAP_DAYS, GROUPS, PARTS, working
+from tests.workshop import DAY, GAP_DAYS, GROUPS, PARTS
 
 PULL, CATCH_UP, SENDERS = 60, 120, 8  # seconds between two looks at NABS, minutes the shop works at once when it is behind
 LEAD_DAYS, SUPPLIER_LATE = 3, (0, 0, 0, 0, 0, 0, 0, 1, 2, 4)  # of raw parts; days
@@ -574,7 +575,7 @@ class Factory:
         """The supplier delivers a few days later, sometimes too late."""
         late = self.shop.chance("supplier", purchase).choice(SUPPLIER_LATE)
         due = self.shop.now + (LEAD_DAYS + late) * DAY
-        while not working(due.date()):
+        while not self.shop.office(due.date()):
             due += DAY
         self.shop.state["deliveries"].setdefault(purchase, {"due": simulation.text(due.replace(hour=9, minute=30)), "here": False, "late": late})
 
@@ -584,6 +585,7 @@ class Factory:
         """Everything the shop needs from NABS, read in one go by another thread."""
         nabs, known = self.connector.nabs, self.shop.state["jobs"]
         groups, load = nabs.call("GET", "/manufacturing/machine-groups"), nabs.call("GET", "/manufacturing/workload?weeks=1")
+        groups["public"] = self.public_holidays((groups.get("holidays") or {}).get("calendar"))
         found = {assembly["id"]: (job, assembly) for job in load["jobs"] if job["kind"] == "order" for assembly in job.get("assembly_orders", [])}
         ask = [key for key, job in list(known.items()) if job["status"] not in ("shipped", "cancelled") and key not in found]
         new = [key for key, (job, assembly) in found.items() if key not in known and assembly["quantity"] > assembly["completed"]
@@ -595,17 +597,32 @@ class Factory:
                  if status == 200 and not any(number(part["outstanding"]) for part in answer["components"])}
         return groups, found, orders, ready
 
+    def public_holidays(self, calendar):
+        """The public holidays of a country or region. NABS tells those of the next twelve months, so that one is asked each day
+        and the days before stay."""
+        known, today = self.shop.state.get("public") or {}, str(self.clock().date())
+        if not calendar or (known.get("calendar"), known.get("asked")) == (calendar, today):
+            return known if calendar else None
+        code, _, region = calendar.partition("-")
+        country = next(one for one in self.connector.nabs.call("GET", "/manufacturing/holiday-calendars")["countries"] if one["code"] == code)
+        before = [day for day in known.get("days", ()) if day < today] if known.get("calendar") == calendar else []
+        return {"calendar": calendar, "asked": today,
+                "days": before + [one["day"] for one in country["days"] if not one.get("regions") or region in one["regions"]]}
+
     def take(self, seen, busy):
         """Bring the shop in line with NABS. Orders with reports on their way are compared next time."""
         groups, found, orders, ready = seen
         names = {group["id"]: group["name"] for group in groups["groups"]}
         shifts = {one["id"]: one for one in groups.get("shifts", [])}
         jobs, differences = self.shop.state["jobs"], []
+        self.shop.state["public"] = groups.get("public")
+        closed = self.shop.state["closed"] = sorted({*(groups.get("public") or {}).get("days", ()), *(
+            str(day) for one in (groups.get("holidays") or {}).get("closed", ()) for day in days(one["from"], one["through"]))})
         for group in groups["groups"]:
             if group["name"] in GROUPS:
                 week = [float(hours) for hours in group["hours"]]
                 self.shop.state["hours"][group["name"]] = {"week": week, "exceptions": [
-                    {"from": one["from"], "through": one["through"], "hours": float(one["hours"]), "only_closed": all_closed(one, week)}
+                    {"from": one["from"], "through": one["through"], "hours": float(one["hours"]), "only_closed": all_closed(one, week, closed)}
                     | ({"shifts": spans([shifts[own] for own in one["shifts"]])} if "shifts" in one else {}) for one in group.get("exceptions", [])]}
                 if "shifts" in group:
                     self.shop.state["hours"][group["name"]]["shifts"] = [spans([shifts[own] for own in day]) for day in group["shifts"]]
@@ -783,11 +800,13 @@ def spans(shifts):
     return found
 
 
-def all_closed(exception, week):
-    """A period only of days on which the group is closed: overtime on a Saturday."""
-    day, last = datetime.date.fromisoformat(exception["from"]), datetime.date.fromisoformat(exception["through"])
+def days(first, last):
+    day, last = datetime.date.fromisoformat(first), datetime.date.fromisoformat(last)
     while day <= last:
-        if week[day.weekday()]:
-            return False
+        yield day
         day += DAY
-    return True
+
+
+def all_closed(exception, week, closed):
+    """A period only of days on which the group is closed: overtime on a Saturday or a holiday. NABS looks at its first week."""
+    return not any(week[day.weekday()] and str(day) not in closed for day in itertools.islice(days(exception["from"], exception["through"]), 7))

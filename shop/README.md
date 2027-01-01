@@ -86,6 +86,9 @@ The shop keeps the hours of NABS, from 6 o'clock on, or the shifts if a machine 
 Time that two shifts share counts once and every break is taken off, so that a machine works exactly the minutes NABS plans. NABS does not know where a break lies: the shop puts it at the end of the shift,
 before the next one takes over. A step set to a day begins with the first shift of that day, also before 6 o'clock.
 
+Holidays are set in NABS, once for the company (2027.01.01.2 or newer); the demo data has those of Baden-Württemberg. The shop reads them and closes: no machine, no customer, no truck. Only a group with other hours for
+that day alone works, and the night shift of the evening before goes on until the morning.
+
 The button **Zeitraffer** shows the next working day at
 ten minutes a second, framed and labelled as a preview. It is a copy that runs ahead ([preview.py](preview.py)): nothing of it is
 booked, and new orders and deliveries of that day are missing. The shop itself goes on beside it.

@@ -211,6 +211,42 @@ class Workshop(unittest.TestCase):
         self.assertEqual(shop.state["jobs"]["a"]["status"], "outside")
         self.assertGreaterEqual(shop.state["jobs"]["a"]["back"], "2026-12-09")
 
+    def test_the_company_is_closed_on_its_holidays(self):
+        """As NABS 2027.01.01.2: nobody works, unless a group has other hours for that day alone; the night before goes on."""
+        shop = self.in_shifts("05:30-13:30", "22:00-05:30")
+        shop.state["closed"] = ["2026-12-08"]
+        plan = shop.state["hours"]["Sägen"] = {"week": [8] * 5 + [0, 0], "exceptions": [
+            {"from": "2026-12-07", "through": "2026-12-11", "hours": 10, "only_closed": False}]}
+        self.assertEqual([shop.hours("Sägen", BEGAN.date() + n * DAY) for n in range(6)], [10, 0, 10, 10, 10, 0])
+        plan["exceptions"].append({"from": "2026-12-08", "through": "2026-12-08", "hours": 4, "only_closed": True})
+        self.assertEqual(shop.hours("Sägen", BEGAN.date() + DAY), 4)
+        self.assertEqual([connector.all_closed(plan["exceptions"][n], [8] * 5 + [0, 0], ["2026-12-08"]) for n in (0, 1)], [False, True])
+        found = {}
+        while shop.now < BEGAN + 3 * DAY:
+            shop.advance(shop.now + 30 * simulation.MINUTE)
+            found[shop.now.strftime("%a %H:%M")] = shop.works("CNC-Drehen")
+        self.assertEqual([found[at] for at in ("Tue 01:00", "Tue 05:30", "Tue 12:00", "Tue 23:00", "Wed 02:00", "Wed 06:00")],
+                         [True, False, False, False, False, True])
+        self.assertEqual([str(shop.after(BEGAN.date(), n)) for n in (1, 2, 4)], ["2026-12-09", "2026-12-10", "2026-12-14"])
+        shop.now = BEGAN.replace(hour=12)
+        self.assertEqual(preview.next_shift(shop)[0].day, 8)  # Sägen has its four hours
+        del shop.state["hours"]["Sägen"]["exceptions"][1]
+        self.assertEqual(preview.next_shift(shop)[0], BEGAN.replace(day=9, hour=5, minute=30))
+
+    def test_public_holidays_are_those_of_the_region_and_stay_when_they_are_over(self):
+        answer = {"countries": [{"code": "DE", "days": [{"day": "2027-01-06", "name": "A", "regions": ["BW", "BY"]}, {"day": "2027-03-26", "name": "B"}]}]}
+        calls, state, at = [], {}, [datetime.datetime(2027, 1, 5)]
+        factory = SimpleNamespace(shop=SimpleNamespace(state=state), clock=lambda: at[0],
+                                  connector=SimpleNamespace(nabs=SimpleNamespace(call=lambda *what: calls.append(what) or answer)))
+        ask = lambda calendar: connector.Factory.public_holidays(factory, calendar)
+        self.assertIsNone(ask(None))
+        self.assertEqual((ask("DE")["days"], ask("DE-BW")["days"], ask("DE-HE")["days"]),
+                         (["2027-03-26"], ["2027-01-06", "2027-03-26"], ["2027-03-26"]))
+        state["public"], calls[:] = ask("DE-BW"), []
+        self.assertEqual((ask("DE-BW"), calls), (state["public"], []))
+        at[0], answer["countries"][0]["days"] = datetime.datetime(2027, 1, 7), answer["countries"][0]["days"][1:]
+        self.assertEqual(ask("DE-BW")["days"], ["2027-01-06", "2027-03-26"])
+
     def test_the_time_lapse_never_shows_a_shift_that_has_begun(self):
         shop = self.in_shifts("05:30-13:30")
         for now, day in (("07T05:00", 7), ("07T05:30", 8), ("07T05:50", 8), ("07T12:00", 8), ("11T05:50", 14), ("12T03:00", 14)):

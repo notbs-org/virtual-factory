@@ -9,7 +9,7 @@ import math
 import random
 import uuid
 
-from tests.workshop import DAY, GROUPS, PARTS, SHIFT_START, later, working
+from tests.workshop import DAY, GROUPS, PARTS, SHIFT_START, working
 
 SPACE = uuid.UUID("5f0c8f3e-7c57-4c0c-9c0e-2f5a1a3d7b10")
 MINUTE = datetime.timedelta(minutes=1)
@@ -67,6 +67,20 @@ class Shop:
 
     # ---- hours ----
 
+    def closed(self, day):
+        """Whether the whole company is closed: a public holiday or its own holidays, as NABS says."""
+        return str(day) in self.state.get("closed", ())
+
+    def office(self, day):
+        return working(day) and not self.closed(day)
+
+    def after(self, day, days):
+        """This many working days later."""
+        while days:
+            day += DAY
+            days -= self.office(day)
+        return day
+
     def shift(self):
         """The day of the office, from 6 to 6 o'clock, and its minutes: customers, purchasing and work outside. Machines have `day()`."""
         since = self.now - datetime.timedelta(hours=SHIFT_START)
@@ -80,8 +94,8 @@ class Shop:
         """When a group works on this day, in minutes since midnight: in its shifts, or its hours from 6 o'clock on. A night shift
         ends the next day."""
         plan = self.state["hours"][group]
-        usual, special = plan["week"][day.weekday()], None
-        shifts = plan["shifts"][day.weekday()] if plan.get("shifts") else None
+        usual, special = 0 if self.closed(day) else plan["week"][day.weekday()], None
+        shifts = ([] if self.closed(day) else plan["shifts"][day.weekday()]) if plan.get("shifts") else None
         for one in plan["exceptions"]:
             if one["from"] <= str(day) <= one["through"] and (usual or one["only_closed"]):
                 special, shifts = one["hours"], one.get("shifts")
@@ -116,7 +130,7 @@ class Shop:
         if since == 0:
             self.morning(day)
         self.customers(day, since)
-        if self.now.hour == TRUCK and self.now.minute == 0 and working(self.now.date()):
+        if self.now.hour == TRUCK and self.now.minute == 0 and self.office(self.now.date()):
             self.ship()
         for purchase, one in list(self.state["deliveries"].items()):
             if one["due"] <= text(self.now) and not one["here"]:
@@ -128,7 +142,7 @@ class Shop:
 
     def customers(self, day, since):
         """Customers order from 8 to 16 o'clock."""
-        if not working(day) or not 120 <= since < 600:
+        if not self.office(day) or not 120 <= since < 600:
             return
         if getattr(self, "asked", None) != day:
             self.asked, self.calls = day, {}
@@ -149,7 +163,7 @@ class Shop:
                      for own in operations)
         self.state["totals"]["orders"] += 1
         self.happens("ordered", key=name_id(self.state["name"], "order", day, sku, n), sku=sku, quantity=quantity, price=f"{price:g}",
-                     due=str(later(day, int(needed) + dice.randint(3, 11))))
+                     due=str(self.after(day, int(needed) + dice.randint(3, 11))))
 
     def morning(self, day):
         gone = text(self.now - self.state["keep"] * DAY)
@@ -160,11 +174,11 @@ class Shop:
         for job in self.state["jobs"].values():
             if job["status"] == "outside" and job["back"] <= str(day):
                 self.done(job, None)
-        if working(day):
+        if self.office(day):
             self.happens("reorder", day=str(day), command=name_id(self.state["name"], "reorder", day))
             if str(day - 7 * DAY) >= (self.state.get("inquiry") or {"day": ""})["day"]:
                 self.state["inquiry"] = {"day": str(day), "id": name_id(self.state["name"], "inquiry", day), "sku": "WS-SHAFT", "quantity": 150,
-                                         "due": str(later(day, 20))}
+                                         "due": str(self.after(day, 20))}
                 self.happens("inquiry", key=self.state["inquiry"]["id"], **{
                     fact: self.state["inquiry"][fact] for fact in ("sku", "quantity", "due")})
 
@@ -196,7 +210,7 @@ class Shop:
             late = self.chance("outside", own["id"]).choices((0, 1, 3), (85, 10, 5))[0]
             job["status"], job["since"] = "outside", text(self.now)
             before = next((one["group"] for one in reversed(job["steps"]) if one["done"] and one.get("group")), None)
-            job["back"] = str(later(before and self.day(before) or self.shift()[0], own["days"] + late))
+            job["back"] = str(self.after(before and self.day(before) or self.shift()[0], own["days"] + late))
             own["begun"] = True
             self.happens("begun", job=job["id"], step=own["id"])
         else:
