@@ -21,7 +21,7 @@ def run(days, restarts=None, most=0):
     yard.switch(shop, True)
     for n in range(days * 48):
         if n % 48 == 4:
-            yard.on_order(shop, f"purchase {n}", f"PO-{n}", LINES[n // 48 % 7:][:5])
+            yard.on_order(shop, f"purchase {n}", f"PO-{n}", LINES[n // 48 % 3:])
         seen += shop.advance(BEGAN + (n + 1) * datetime.timedelta(minutes=30))
         if restarts and restarts.random() < .3:
             shop = simulation.Shop(json.loads(json.dumps(shop.state)))
@@ -44,7 +44,7 @@ class Yard(unittest.TestCase):
         """However often a truck brings too little, damaged or wrong goods: never more than ordered, and nothing is forgotten."""
         ordered, came = collections.Counter(), collections.Counter()
         for n in range(4, 84 * 48, 48):
-            ordered.update({(f"purchase {n}", line["line"]): line["ordered"] for line in LINES[n // 48 % 7:][:5]})
+            ordered.update({(f"purchase {n}", line["line"]): line["ordered"] for line in LINES[n // 48 % 3:]})
         for one in self.kinds["received"]:
             came.update({(one["purchase"], line["line"]): line["quantity"] for line in one["lines"]})
         for truck in self.shop.state["yard"]["trucks"]:

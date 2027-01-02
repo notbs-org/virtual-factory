@@ -36,6 +36,7 @@ hand its events to the same journal: `--machines` does that today with simulated
 | Restart | State and reports in one SQLite transaction; goes on where it stopped and makes up for the time |
 | Booked once | Every report has an ID that follows from what it is about |
 | Machines by OPC UA, MQTT or REST | With `--machines`: for each machine the protocol, events or looks every so many minutes, its own names and states, and its mistakes. What it did not say for certain is put aside for a person |
+| Goods in | With `--goods-in`: trucks, one dock, two people who unload, count and put away; short, damaged, wrong and surplus goods; receipts, shelves and the supplier's new day go to NABS |
 | Plan and actual | Compared every few minutes; the page shows the number of differences and of refused reports |
 
 Missing: a machine that is not simulated, and everything in the list of requirements.

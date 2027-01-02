@@ -1,5 +1,6 @@
 """Runs the workshop: python3 -m shop. See README.md in this folder."""
 import argparse
+import os
 import threading
 
 from shop import connector
@@ -13,7 +14,7 @@ def main():
     parser.add_argument("--most", type=int, default=150, help="open orders at which customers go elsewhere")
     parser.add_argument("--port", type=int, default=8095, help="of the web page; 0 for none")
     parser.add_argument("--machines", help="the file that says which machines speak for themselves, and how: shop/machines.toml")
-    parser.add_argument("--goods-in", action="store_true", help="trucks bring the raw parts, and people unload, count and put them away")
+    parser.add_argument("--goods-in", action="store_true", default=bool(os.environ.get("SHOP_GOODS_IN")), help="trucks bring the raw parts, and people unload, count and put them away")
     parser.add_argument("--catch-up", action="store_true", help="end when the shop has reached the present minute (for tests)")
     parser.add_argument("--settled", action="store_true", help="list the refused and the unclear reports, call them put right in NABS, and end")
     args = parser.parse_args()

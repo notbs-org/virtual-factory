@@ -10,7 +10,7 @@ from tests.workshop import DAY, PARTS
 PEOPLE = ("Lager 1", "Lager 2")
 OPENS, CLOSES, BREAK = 7 * 60, 15 * 60 + 30, (12 * 60, 12 * 60 + 30)  # minutes since midnight
 LEAD_DAYS, LATE = 3, (0, 0, 0, 0, 0, 0, 0, 1, 2, 4)  # days of the supplier
-SHORT, BROKEN, WRONG, SURPLUS = .06, .04, .02, .02  # of the lines: too few, some damaged, another article, too many
+SHORT, BROKEN, WRONG, SURPLUS = .02, .015, .005, .01  # of the lines: too few, some damaged, another article, too many
 MINUTES = {"unload": (10, 3), "check": (5, 4), "store": (2, 4)}  # of one person: at all, and for each pallet
 AFTER = {"unload": "unloaded", "check": "counted"}
 TELLS = ("short", "broken", "wrong", "surplus")

@@ -113,6 +113,27 @@ that began anew without a connection and is already higher than before.
 The machines keep their state in the journal, so an older journal goes on as it is. Before you go back to a version that does not know
 `--machines`, start this one once without it. Nothing but the shop itself uses the three ports, all on 127.0.0.1 and without passwords: this is a simulation.
 
+## Goods in
+
+![A truck at the gate, pallets to be counted, two people and the shelves.](../docs/images/shop-goods-in.jpg)
+
+By default the raw parts of a purchase order are simply there one morning. With `--goods-in`, or `SHOP_GOODS_IN=1` in `.env`, a truck brings them: it
+waits for the one dock, two people unload, count and put away, from 7:00 to 15:30 with a break. Now and then something is missing, damaged, the
+wrong article or too much. Then only the good pieces are booked, and another truck brings the rest some days later.
+
+NABS leads here too. It says what is ordered and what is in stock, and the page shows its numbers, not ours. The shop reports
+
+- what was counted, as the receipt of the purchase order, onto the place `WE`; more than NABS still expects is not booked but told to a person
+- where it was put: onto the shelf where NABS already has the article, otherwise onto one of `R-01` to `R-13`
+- the day the supplier names for the rest, as the supplier's confirmation
+
+At the first start it adds these shelves to the company's warehouse and puts the raw parts that lie on no shelf onto theirs. Complaints stay
+in the journal: NABS has no place for them. The access needs four more permissions: `inventory.warehouse.read`, `inventory.warehouse.write`,
+`inventory.warehouse-stock.place`, `procurement.purchase-order.confirmation.write`.
+
+It can be switched on and off between two starts with the same journal. What is on its way when you switch it off comes the simple way. Before
+you go back to a version that does not know it, start this one once without it and let it send everything (`--catch-up`).
+
 ## When something stops
 
 - **NABS is away:** the shop goes on, reports wait in the journal, and the page says so. They go out in order once it is back.
@@ -132,8 +153,9 @@ The machines keep their state in the journal, so an older journal goes on as it 
 
 ```sh
 python3 -m unittest shop.test_simulation   # without NABS: four weeks, the same after any restart
+python3 -m unittest shop.test_yard         # without NABS: trucks, people and shelves
 python3 -m unittest shop.test_links        # without NABS: the three protocols, with all mistakes; needs mosquitto and shop/requirements.txt
-python3 -m shop.trouble trouble.db         # three weeks, 346 orders, killed every few seconds, NABS failing; about five minutes; add a seed and the weeks: trouble.db 5 4
+python3 -m shop.trouble trouble.db         # three weeks, 346 orders, killed every few seconds, NABS failing; about five minutes; add a seed, the weeks and options of the shop: trouble.db 5 4 --goods-in
 python3 -m shop.check trouble.db           # compares every order, step, minute, piece, shipment and raw part with NABS
 python3 -m shop.changes trouble.db         # people change the plan in NABS, the shop follows (needs sales.order.cancel too)
 python3 -m shop.gaps                       # asks NABS for what is still missing
