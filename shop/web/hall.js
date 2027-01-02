@@ -1,6 +1,7 @@
 import * as T from "three";
 import { OrbitControls } from "./controls/OrbitControls.js";
 import { GLTFLoader } from "./loaders/GLTFLoader.js";
+import { createYard } from "./yard.js";
 
 const LAMPS = { run: [0x18c64f, 2], setup: [0xffa116, 1], down: [0xff2a1a, 0] };  // color, place from the top
 
@@ -69,6 +70,7 @@ export async function createHall(canvas, labels, choose) {
       pallets.get(group).push(base);
     }
   }
+  let yard;
   const lit = Object.fromEntries(Object.entries(LAMPS).map(([key, [color]]) => [key, new T.MeshBasicMaterial({ color })]));
   const mark = new T.Mesh(new T.RingGeometry(1.9, 2.1, 48), new T.MeshBasicMaterial({ color: 0x0b62c4 }));
   mark.rotation.x = -Math.PI/2;
@@ -107,8 +109,14 @@ export async function createHall(canvas, labels, choose) {
     });
   }
   function home() {
-    control.target.set(0, 0, .5);
-    camera.position.set(0, 27, 34).multiplyScalar(Math.max(1, 1.6/camera.aspect)*1.04);
+    control.target.set(yard ? -6.5 : 0, 0, yard ? 2 : .5);
+    camera.position.set(0, 27, 34).multiplyScalar(Math.max(1, 1.6/camera.aspect)*(yard ? 1.36 : 1.04)).add(new T.Vector3(yard ? -6.5 : 0, 0, 0));
+    control.update();
+    draw();
+  }
+  function goods() {
+    control.target.set(-27, 0, 14.5);
+    camera.position.set(0, 12, 20).multiplyScalar(Math.max(1, 1.2/camera.aspect)).setX(-27).add(new T.Vector3(0, 0, 14.5));
     control.update();
     draw();
   }
@@ -145,6 +153,7 @@ export async function createHall(canvas, labels, choose) {
 
   return {
     home,
+    goods,
     select(name) {
       chosen = name;
       for (const [key, tag] of tags) tag.classList.toggle("chosen", key === name);
@@ -165,6 +174,11 @@ export async function createHall(canvas, labels, choose) {
         machine.long = [one.status === "down" && `Störung: ${one.reason}`, one.status !== "down" && own && `${own.article} ${own.good}/${own.target}`, one.status !== "down" && !own && one.name]
           .find(Boolean);
       }
+      if (state.yard && !yard) {
+        yard = createYard(scene, models);
+        home();
+      }
+      yard?.update(state.yard);
       for (const [name, stack] of pallets) stack.forEach((pallet, n) => { pallet.visible = n < state.queues[name].count; });
       draw();
     }

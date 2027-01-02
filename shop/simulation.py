@@ -9,6 +9,7 @@ import math
 import random
 import uuid
 
+from shop import yard
 from tests.workshop import DAY, GROUPS, PARTS, SHIFT_START, working
 
 SPACE = uuid.UUID("5f0c8f3e-7c57-4c0c-9c0e-2f5a1a3d7b10")
@@ -140,6 +141,8 @@ class Shop:
             if one["due"] <= text(self.now) and not one["here"]:
                 one["here"] = True
                 self.happens("delivered", purchase=purchase)
+        if "yard" in self.state:
+            yard.minute(self)
         self.queues = None
         for machine in self.state["machines"]:
             self.work(machine, is_open[machine["group"]])

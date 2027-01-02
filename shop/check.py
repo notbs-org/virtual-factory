@@ -97,16 +97,23 @@ def check(path):
         same(f"orders: {event['key']}", [name_id(event["key"], "assembly")], [one["id"] for one in held])
 
     def article(sku):
-        received = sum(number(line["received"]) for one in told["delivered"]
-                       for line in deliveries[one["purchase"]] if line["sku"] == sku)
+        received = sum(number(line["received"]) for lines in deliveries.values() for line in lines if line["sku"] == sku)
         used = sum(one["quantity"] for kind in ("pieces", "scrap") for one in told[kind] if blank(one["sku"]) == sku)
         same(f"raw parts: {sku}", state["opening"][sku] + received - used, connector.in_stock(sku))
 
     jobs = {one["job"]: {"id": one["job"], "status": "shipped", "steps": []} | {key: one[key] for key in ("sales", "number", "quantity")}
             for one in told["shipped"]} | state["jobs"]  # shipped long ago: only the journal knows them
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        deliveries = dict(pool.map(lambda one: (one["purchase"], nabs.call(
-            "GET", f"/inventory/purchase-orders/{one['purchase']}/receipts")["lines"]), told["delivered"]))
+        deliveries = dict(pool.map(lambda purchase: (purchase, nabs.call("GET", f"/inventory/purchase-orders/{purchase}/receipts")["lines"]),
+                                   {one["purchase"] for one in told["delivered"] + told["received"]}))
+        whole = {one["purchase"] for one in told["delivered"]}  # without goods in: everything that was open
+        counts = collections.Counter()
+        for one in told["received"]:
+            counts.update({(one["purchase"], line["line"]): line["quantity"] for line in one["lines"]} if one["status"] == "sent" else {})
+        for purchase, lines in deliveries.items():
+            if purchase not in whole:
+                same(f"counted goods: {purchase}", {line["line_id"]: counts[purchase, line["line_id"]] for line in lines},
+                     {line["line_id"]: number(line["received"]) for line in lines})
         for do, many in ((order, jobs.values()), (sold, told["ordered"]), (article, state["opening"])):
             list(pool.map(do, many))
     def machine(one):
@@ -122,6 +129,16 @@ def check(path):
 
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         list(pool.map(machine, state["machines"]))
+    if "yard" in state:
+        left = collections.Counter()  # counted, but not on its shelf yet
+        for truck in state["yard"]["trucks"]:
+            if truck["status"] == "counted":
+                left.update({load["sku"]: load["good"] for load in truck["loads"] if not load["stored"]})
+        connector.find_shelves()
+        for sku in state["opening"]:
+            same(f"at the gate, more than the shop left there: {sku}", 0, max(0, connector.stock(sku.replace("-RAW-", "-"))["gate"] - left[sku]))
+    if told["complained"]:
+        counted["complaint about a truck, only in the journal"] = len(told["complained"])
     for group in nabs.call("GET", "/manufacturing/machine-groups")["groups"]:
         if group["name"] in connector.units:
             same(f"machines of a group: {group['name']}", sorted(unit["id"] for unit in connector.units[group["name"]]),

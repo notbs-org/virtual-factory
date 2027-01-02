@@ -110,7 +110,27 @@ function show() {
     return row;
   }));
   if (focused) document.querySelector(`[data-machine="${focused}"]`)?.focus({ preventScroll: true });
+  $("#yard").hidden = $("#gate").hidden = !state.yard;
+  if (state.yard) showYard(state.yard);
   hall?.update(state);
+}
+
+const TRUCK = { expected: "unterwegs", waiting: "am Tor", unloaded: "abgeladen, wird gezählt", counted: "gezählt, wird eingelagert", stored: "eingelagert" };
+const TASK = { unload: "lädt ab", check: "zählt und prüft", store: "lagert ein" };
+/** Trucks, people and shelves. What lies on a shelf is what NABS says. */
+function showYard(yard) {
+  const mistakes = load => [load.short && `${count(load.short)} zu wenig`, load.broken && `${count(load.broken)} beschädigt`, load.wrong && "falscher Artikel", load.surplus && `${count(load.surplus)} zu viel`].filter(Boolean);
+  $("#people").textContent = yard.people.map(one => `${one.name} ${one.task ? `${TASK[one.task]} (${one.number}, noch ${span(one.left)})` : yard.open ? "ist frei" : "hat Pause oder Feierabend"}`).join(" · ");
+  const { trucks, pieces, short, broken, wrong, surplus } = yard.totals;
+  $("#came").textContent = `Bisher ${count(trucks)} LKW mit ${count(pieces)} guten Rohteilen. Reklamiert: ${count(short)} zu wenig, ${count(broken)} beschädigt, ${count(wrong)} falsch, ${count(surplus)} zu viel.`;
+  const aside = [...document.querySelectorAll("#yard .scroll")].map(one => one.scrollLeft);
+  $("#trucks").replaceChildren(yard.trucks.length ? table(["LKW zu Bestellung", "Ankunft", "Stand", "Ladung", "Beanstandet"], yard.trucks.map(one => [one.number, time(one.arrived ?? one.due),
+    one.status === "waiting" && yard.people.some(own => own.task === "unload" && own.number === one.number) ? "wird abgeladen" : TRUCK[one.status],
+    one.loads.length === 1 ? `${count(one.loads[0].ordered)} × ${one.loads[0].article}` : `${one.loads.length} Artikel, ${one.pallets} Paletten`,
+    one.loads.flatMap(load => mistakes(load).map(text => `${load.article}: ${text}`)).join(", ") || "–"])) : make("p", "Gerade ist kein LKW unterwegs."));
+  $("#shelves").replaceChildren(yard.shelves.length ? table(["Rohteil", "Regal", "Bestand", "davon noch am Tor", "bestellt"],
+    yard.shelves.map(one => [one.article, one.shelf || "–", count(one.stock), count(one.gate), count(one.on_order)])) : make("p", "Noch nicht von NABS gelesen."));
+  document.querySelectorAll("#yard .scroll").forEach((one, n) => { one.scrollLeft = aside[n] ?? 0; });
 }
 
 for (const [name, title] of Object.entries(QUESTIONS)) {
@@ -164,6 +184,7 @@ function follow(lapse) {
 }
 follow(false);
 $("#home").addEventListener("click", () => hall?.home());
+$("#gate").addEventListener("click", () => hall?.goods());
 createHall($("canvas"), $("#labels"), choose).then(made => { hall = made; $("#loading").remove(); show(); }, error => {
   console.error(error);
   $("#loading").textContent = "Die 3D-Ansicht braucht WebGL. Die Liste unten zeigt dasselbe.";

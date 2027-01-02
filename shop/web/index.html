@@ -25,7 +25,7 @@
         <li class="run">fertigt</li><li class="setup">rüstet</li><li class="down">steht</li><li class="free">frei</li><li class="closed">keine Schicht</li>
       </ul>
       </div>
-      <div id="views"><button id="lapse" type="button">Zeitraffer: nächster Arbeitstag</button><button id="home" type="button">Ganze Halle</button></div>
+      <div id="views"><button id="lapse" type="button">Zeitraffer: nächster Arbeitstag</button><button id="gate" type="button" hidden>Wareneingang</button><button id="home" type="button">Ganze Halle</button></div>
     </section>
     <aside id="machine" aria-live="off"></aside>
   </main>
@@ -35,6 +35,15 @@
     <p>NABS rechnet mit den echten Aufträgen dieser Werkstatt. Es wird nichts gespeichert.</p>
     <div id="buttons"></div>
     <div id="answer" role="status"></div>
+  </section>
+  <section id="yard" aria-labelledby="goods" hidden>
+    <h2 id="goods">Wareneingang und Lager</h2>
+    <p id="people"></p>
+    <p id="came"></p>
+    <h3>LKW</h3>
+    <div id="trucks"></div>
+    <h3>Rohteile im Lager, wie NABS sie führt</h3>
+    <div id="shelves"></div>
   </section>
   <section aria-labelledby="all">
     <h2 id="all">Alle Maschinen und Arbeitsplätze</h2>

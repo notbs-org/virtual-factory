@@ -12,6 +12,7 @@ import time
 import zipfile
 from pathlib import Path
 
+from shop import yard
 from shop.preview import pictures
 from shop.questions import Questions
 from shop.simulation import text
@@ -20,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "shop/web"
 THREE = Path(os.environ.get("SHOP_THREE", "/three"))  # the npm package three 0.188.0
 FILES = {
-    "/": WEB / "index.html", "/app.js": WEB / "app.js", "/hall.js": WEB / "hall.js", "/style.css": WEB / "style.css",
+    "/": WEB / "index.html", "/app.js": WEB / "app.js", "/hall.js": WEB / "hall.js", "/yard.js": WEB / "yard.js", "/style.css": WEB / "style.css",
     "/three.module.js": THREE / "build/three.module.js", "/three.core.js": THREE / "build/three.core.js",
     "/loaders/GLTFLoader.js": THREE / "examples/jsm/loaders/GLTFLoader.js",
     "/utils/BufferGeometryUtils.js": THREE / "examples/jsm/utils/BufferGeometryUtils.js",
@@ -69,6 +70,7 @@ def snapshot(shop, links):
     return {
         "now": state["now"], "machines": machines, "totals": state["totals"],
         "queues": {group: {"count": len(waiting), "first": waiting[:6]} for group, waiting in queues.items()},
+        "yard": yard.snapshot(shop) if "yard" in state else None,
         "orders": {kind: kinds.count(kind) for kind in ("material", "waiting", "working", "outside", "again", "ready", "shipped")}}
 
 

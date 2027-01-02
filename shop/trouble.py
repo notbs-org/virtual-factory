@@ -1,4 +1,4 @@
-"""Weeks of the workshop while everything goes wrong: python3 -m shop.trouble JOURNAL [SEED] [WEEKS]
+"""Weeks of the workshop while everything goes wrong: python3 -m shop.trouble JOURNAL [SEED] [WEEKS] [options of the shop]
 
 The shop is killed (SIGKILL) every few seconds. Between it and NABS stands a gate that sometimes says 503, sometimes lets NABS book
 something and loses the answer, and sometimes is gone for seconds. At the end, `shop.check` compares every order.
@@ -71,7 +71,7 @@ def main():
     began = time.time()
     while True:
         shop = subprocess.Popen([sys.executable, "-m", "shop", "--journal", journal, "--weeks-back", sys.argv[3] if len(sys.argv) > 3 else "3", "--busy", "1.75", "--most", "1000",
-                                 "--port", "0", "--catch-up", *(["--machines", sys.argv[4]] if len(sys.argv) > 4 else [])], env=os.environ | gate.env)
+                                 "--port", "0", "--catch-up", *sys.argv[4:]], env=os.environ | gate.env)
         end = time.time() + dice.uniform(4, 14)
         while shop.poll() is None and time.time() < end:
             if dice.random() < 0.02:

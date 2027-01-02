@@ -21,7 +21,7 @@ import urllib.request
 import uuid
 import zoneinfo
 
-from shop import simulation
+from shop import simulation, yard
 from shop.links import Links
 from shop.simulation import name_id
 from tests.workshop import DAY, GAP_DAYS, GROUPS, PARTS
@@ -30,7 +30,8 @@ PULL, CATCH_UP, SENDERS = 60, 120, 8  # seconds between two looks at NABS, minut
 LEAD_DAYS, SUPPLIER_LATE = 3, (0, 0, 0, 0, 0, 0, 0, 1, 2, 4)  # of raw parts; days
 SHORT = "waits for material:"  # the note of such a report
 PATIENCE = 12  # tries before a refused report is put aside for a person
-QUIET = ("interrupted", "resumed", "real")  # NABS cannot take them; the journal keeps them
+QUIET = ("interrupted", "resumed", "real", "arrived", "complained")  # NABS cannot take them; the journal keeps them
+GATE = "WE", "Wareneingang"  # where goods lie until they are put away; its code comes after those of the shelves, so NABS takes parts from there last
 DOWN = datetime.timedelta(minutes=3)
 
 
@@ -209,7 +210,7 @@ class Connector:
                       for group, facts in GROUPS.items()}
         self.names = {unit["id"]: unit["name"] for units in self.units.values() for unit in units}
         self.stock_lock = threading.Lock()  # a count of stock is read, then written
-        self.customers = self.supplier = None
+        self.customers = self.supplier = self.shelves = None
 
     def today(self):
         return datetime.datetime.now(self.zone).date()
@@ -387,9 +388,10 @@ class Connector:
         effects = []
         for draft in answer["purchase_orders"]:
             purchase = draft["purchase_order_id"]
-            self.nabs.call("POST", f"/procurement/order-purchase-orders/{purchase}/issue", {
+            order = self.nabs.call("POST", f"/procurement/order-purchase-orders/{purchase}/issue", {
                 "command_id": name_id(purchase, "issue"), "expected_revision": draft["revision"]})
-            effects.append(("deliver", purchase))
+            effects.append(("deliver", purchase, order["purchase_order_number"], [
+                {"line": line["line_id"], "sku": line["sku"], "name": line["name"].removeprefix("Rohteil "), "ordered": number(line["quantity"])} for line in order["lines"] if line.get("sku")]))
         return effects
 
     def delivered(self, event):
@@ -400,6 +402,78 @@ class Connector:
         lines = [{"line_id": line["line_id"], "quantity": line["open"]} for line in now["lines"] if number(line["open"])]
         if lines:
             self.nabs.call("POST", path, {"command_id": name_id(purchase, "receipt"), "received_on": event["at"][:10], "lines": lines})
+
+    # ---- goods in, see yard.py ----
+
+    def set_up_shelves(self):
+        """A place for what has just come and a shelf for each raw part, in the warehouse of the company. What is there stays as it is;
+        raw parts on no shelf go onto theirs."""
+        self.find_shelves(make=True)
+        for sku in map(blank, PARTS):
+            if loose := number(self.places(sku)["unshelved"]):
+                self.nabs.call("POST", "/inventory/shelf-moves", {"command_id": str(uuid.uuid4()), "sku": sku, "quantity": ea(loose), "to_location_id": self.shelves[sku]})
+
+    def find_shelves(self, make=False):
+        [stock] = self.nabs.call("GET", f"/inventory/article-stock?sku={blank(next(iter(PARTS)))}")["warehouses"][:1]
+        self.warehouse, shelves = stock["warehouse_id"], {}
+        path, known, after = f"/inventory/warehouses/{self.warehouse}/locations", {}, ""
+        while after is not None:
+            page = self.nabs.call("GET", f"{path}?limit=50" + (f"&after={after}" if after else ""))
+            known |= {one["code"]: one["id"] for one in page["rows"]}
+            after, revision = page["next_after"], page["warehouse_revision"]
+        ours = {blank(sku): (f"R-{n:02}", f"Regal {n}: {facts[0]}") for n, (sku, facts) in enumerate(PARTS.items(), 1)}
+        for sku, (code, name) in ({None: GATE, "": ("R-00", "Regal 0: Sonstiges")} | ours).items():
+            if code not in known and make:
+                made = self.nabs.call("POST", path, {"expected_revision": revision, "code": code, "name": name})
+                known[code], revision = made["id"], made["warehouse_revision"]
+            shelves[sku] = known.get(code)
+        self.shelves = shelves
+
+    def places(self, sku):
+        """Where NABS says that an article lies in our warehouse."""
+        return next(one for one in self.nabs.call("GET", f"/inventory/article-stock?sku={sku}")["warehouses"] if one["warehouse_id"] == self.warehouse)
+
+    def stock(self, sku):
+        """What the page shows of a shelf, as NABS has it."""
+        held, gate = self.places(blank(sku)), self.shelves[None]
+        return {"article": PARTS[sku][0], "sku": blank(sku), "shelf": ", ".join(one["code"] for one in held["shelves"] if one["location_id"] != gate),
+                "stock": number(held["in_stock"]), "gate": sum(number(one["quantity"]) for one in held["shelves"] if one["location_id"] == gate), "on_order": number(held["on_order"]),
+                "usual": round(PARTS[sku][1] * (PARTS[sku][2] + PARTS[sku][3]))}  # two weeks of it
+
+    def received(self, event):
+        """What the people counted, truck by truck. NABS decides whether it takes it."""
+        path, command = f"/inventory/purchase-orders/{event['purchase']}/receipts", name_id(event["truck"], "receipt")
+        now = self.nabs.call("GET", path)  # 404 until Inventory has heard of it
+        if any(one["receipt_id"] == command for one in now["receipts"]):
+            return
+        open_ = {line["line_id"]: number(line["open"]) for line in now["lines"]}
+        for line in event["lines"]:
+            if line["quantity"] > open_.get(line["line"], 0):
+                raise Refused(f"{line['quantity']} {line['sku']} came, but NABS expects only {open_.get(line['line'], 0)}")
+        self.nabs.call("POST", path, {"command_id": command, "received_on": event["at"][:10], "lines": [
+            {"line_id": line["line"], "quantity": ea(line["quantity"]), "location_id": self.shelves[None]} for line in event["lines"]]})
+
+    def shelved(self, event):
+        """From the gate to the shelf where NABS already has this article, else to its own."""
+        gate, held = self.shelves[None], self.places(event["sku"])
+        shelf = next((one["location_id"] for one in held["shelves"] if one["location_id"] != gate), self.shelves.get(event["sku"], self.shelves[""]))
+        move = {"command_id": name_id(event["truck"], event["line"], "shelf"), "sku": event["sku"], "quantity": ea(event["quantity"]), "from_location_id": gate, "to_location_id": shelf}
+        status, answer = self.nabs.ask("POST", "/inventory/shelf-moves", move)
+        if status == 409 and str(answer.get("type")).endswith("inventory-shelf-short"):  # production has used some of it meanwhile
+            left = next((number(one["quantity"]) for one in held["shelves"] if one["location_id"] == gate), 0)
+            if not left:
+                return "kept", "used before it was put away"
+            status, answer = self.nabs.ask("POST", "/inventory/shelf-moves", move | {"command_id": name_id(event["truck"], event["line"], "rest"), "quantity": ea(left)})
+        if status >= 300:
+            raise Refused(f"{status} {Nabs.reason(answer)}")
+
+    def announced(self, event):
+        """The supplier names a new day for what was missing. NABS has one date for the order and its lines."""
+        if event["due"] < str(self.today()):
+            return "kept", "the day is over"
+        path, command = f"/procurement/order-purchase-orders/{event['purchase']}", name_id(event["truck"], "confirmation")
+        now = self.nabs.call("GET", path)
+        self.nabs.call("POST", path + "/supplier-confirmation", {"command_id": command, "expected_revision": now["revision"], "delivery_date": event["due"]})
 
     def shipped(self, event):
         path = f"/inventory/sales-orders/{event['sales']}/shipments"
@@ -470,6 +544,8 @@ class Connector:
                        {"machines": 1, "since": event["since"][:10], "ended": event["at"][:10]})
 
     def send(self, kind, event):
+        if kind in ("received", "shelved") and not self.shelves:  # goods in has just been switched off
+            self.find_shelves()
         return getattr(self, kind)(event)
 
 
@@ -498,7 +574,7 @@ class Factory:
 
     looker = concurrent.futures.ThreadPoolExecutor(1)
 
-    def __init__(self, path, connector, weeks_back=0, clock=None, machines=None, **shop):
+    def __init__(self, path, connector, weeks_back=0, clock=None, machines=None, goods_in=False, **shop):
         self.journal, self.connector = Journal(path), connector
         self.clock = clock or (lambda: datetime.datetime.now(connector.zone).replace(tzinfo=None))
         state = self.journal.load()
@@ -509,6 +585,9 @@ class Factory:
             self.journal.save(state)
         self.shop, self.links = simulation.Shop(state), None
         self.change_over()
+        self.goods_in = goods_in
+        if moved := yard.switch(self.shop, goods_in):
+            self.save(moved)
         links = Links(self.shop, machines)
         self.save(links.changes)
         self.links = links
@@ -604,8 +683,10 @@ class Factory:
             self.away = why and {"since": time.time(), "why": why}
             self.on_change()
 
-    def effect(self, what, purchase):
+    def effect(self, what, purchase, order, lines):
         """The supplier delivers a few days later, sometimes too late."""
+        if self.goods_in:
+            return yard.on_order(self.shop, purchase, order, lines)
         late = self.shop.chance("supplier", purchase).choice(SUPPLIER_LATE)
         due = self.shop.now + (LEAD_DAYS + late) * DAY
         while not self.shop.office(due.date()):
@@ -628,6 +709,7 @@ class Factory:
         stock = dict(zip(parts, self.pool.map(lambda key: nabs.ask("GET", f"/inventory/assembly-orders/{key}"), parts)))
         ready = {key for key, (status, answer) in stock.items()
                  if status == 200 and not any(number(part["outstanding"]) for part in answer["components"])}
+        groups["shelves"] = list(self.pool.map(self.connector.stock, PARTS)) if self.goods_in else None
         return groups, found, orders, ready
 
     def public_holidays(self, calendar):
@@ -649,6 +731,8 @@ class Factory:
         shifts = {one["id"]: one for one in groups.get("shifts", [])}
         jobs, differences = self.shop.state["jobs"], []
         self.shop.state["public"] = groups.get("public")
+        if groups.get("shelves"):
+            self.shop.state["yard"]["shelves"] = groups["shelves"]
         closed = self.shop.state["closed"] = sorted({*(groups.get("public") or {}).get("days", ()), *(
             str(day) for one in (groups.get("holidays") or {}).get("closed", ()) for day in days(one["from"], one["through"]))})
         for group in groups["groups"]:
@@ -772,6 +856,8 @@ class Factory:
                     self.shop.state["opening"] = self.connector.prepare()
                     self.save()
                 self.connector.name_machines()
+                if self.goods_in:
+                    self.connector.set_up_shelves()
             except (Away, Refused) as error:
                 if not self.shop.state["opening"] and isinstance(error, Refused):
                     raise
