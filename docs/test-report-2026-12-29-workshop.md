@@ -732,6 +732,15 @@ One group, two machines, 6:00 to 14:00 with a break of 30 minutes, hours of a ma
   2027.01.01.6: manufacturing, stock and sales are the same there.
 - `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
 
+## Checked again on 2027.01.02.1
+
+- New: trying out the workload shows the days the company is closed, with their names, as the workload page does; right on a desktop and a phone. The payments for several invoices and the mails of the assistant are not tested.
+- The workshop, 10 of 10 changes by people, the role "Workshop" and all 18 cases pass, `parallel` at once.
+- The full shop names 43 of 44 late orders and 4 falsely. The one it misses is ready on the day of delivery, NABS says a day earlier. Manufacturing has not changed since 2027.01.01.6; the simulation starts from today's date, so another day gives
+  slightly other numbers.
+- "What would help" can promise one order less than it brings: [report for the Core](report-for-core-2026-12-31.md#4-what-would-help-solved-in-202701011).
+- `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
