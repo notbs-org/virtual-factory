@@ -1,6 +1,6 @@
 # For the Core: what the workshop still needs
 
-31 December 2026 to 2 January 2027, tested on 2026.12.31.7 to 2027.01.02.1 (core `1409a53`, ui `ff084be`). Written for whoever builds it. Every request with its answer is in
+31 December 2026 to 2 January 2027, tested on 2026.12.31.7 to 2027.01.02.3 (core `4bbb9fb`, ui `4dd3818`). Written for whoever builds it. Every request with its answer is in
 [workshop-requirements.md](workshop-requirements.md); this is the order in which we would do it, and why.
 
 **In one sentence:** machines report their setup and run time since 2026.12.31.3, their standstills since 2026.12.31.7, their standstills are counted within the shifts since 2026.12.31.10, and all of it works.
@@ -95,8 +95,8 @@ and 48 of them late, its three suggestions are the three best of all we tried at
 
 Each brings exactly what it promises when tried out, and with one week less it brings fewer. The page takes 0.1 seconds, before it was 0.08.
 
-A small thing, seen on 2027.01.02.1 (P3): **a suggestion can promise less than it brings.** With company holidays from 4 to 8 January, Saturdays at Sägen "save 7 orders" with one Saturday; tried out, they are 8. `find()` in `relief.rs` counts
-for all Saturdays (7), then keeps the fewest weeks that do at least as much (one, with 8), and leaves the number as it was. Setting `fewer_late` anew for the weeks that are kept would do.
+**Solved in 2027.01.02.2 (core `8f3b089`): a suggestion promises what it brings.** Before, the number was not counted again when weeks were left out. Now 12 suggestions with four sets of holidays each bring what they say, also with company
+holidays from 4 to 8 January, where Saturdays at Sägen said 7 orders and brought 8.
 
 ## 5. Holidays: solved in 2027.01.01.2
 
