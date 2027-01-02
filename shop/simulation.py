@@ -49,6 +49,7 @@ class Shop:
     def __init__(self, state):
         self.state, self.events = state, []
         self.planned, self.queues = (None, {}), None
+        self.watch = None  # called after every minute, see links.py
         self.now = moment(state["now"])
 
     def chance(self, *what):
@@ -64,6 +65,8 @@ class Shop:
             self.minute()
             self.now += MINUTE
             self.state["now"] = text(self.now)
+            if self.watch:
+                self.watch()
         return self.events
 
     # ---- hours ----

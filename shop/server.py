@@ -75,7 +75,7 @@ def snapshot(shop, links):
 def connection(factory):
     """How the shop and NABS get on. `checked` is when they were last compared, None before the first time."""
     counts, checked = factory.journal.count(), factory.checked
-    return {"away": bool(factory.away), "waiting": counts.get("open", 0), "refused": counts.get("refused", 0), "stuck": counts["stuck"],
+    return {"away": bool(factory.away), "waiting": counts.get("open", 0), "refused": counts.get("refused", 0), "unclear": counts.get("unclear", 0), "stuck": counts["stuck"],
             "checked": checked and text(datetime.datetime.fromtimestamp(checked, factory.connector.zone).replace(tzinfo=None)) or None,
             "differences": len(factory.shop.state["differences"])}
 
@@ -98,7 +98,7 @@ class Page:
         factory.on_change = self.changed
 
     def changed(self):
-        event = serialized(snapshot(self.factory.shop, self.links) | {"nabs": connection(self.factory)})
+        event = serialized(snapshot(self.factory.shop, self.links) | {"nabs": connection(self.factory), "wires": self.factory.links.ways})
         with self.lock:
             self.number, self.event = self.number + 1, event
             self.lock.notify_all()

@@ -22,13 +22,14 @@ import uuid
 import zoneinfo
 
 from shop import simulation
+from shop.links import Links
 from shop.simulation import name_id
 from tests.workshop import DAY, GAP_DAYS, GROUPS, PARTS
 
 PULL, CATCH_UP, SENDERS = 60, 120, 8  # seconds between two looks at NABS, minutes the shop works at once when it is behind
 LEAD_DAYS, SUPPLIER_LATE = 3, (0, 0, 0, 0, 0, 0, 0, 1, 2, 4)  # of raw parts; days
 PATIENCE = 12  # tries before a refused report is put aside for a person
-QUIET = ("interrupted", "resumed")  # NABS cannot take them; the journal keeps them
+QUIET = ("interrupted", "resumed", "real")  # NABS cannot take them; the journal keeps them
 DOWN = datetime.timedelta(minutes=3)
 
 
@@ -142,7 +143,7 @@ class Journal:
         try:
             self.db.execute("INSERT INTO shop VALUES (1, ?) ON CONFLICT DO UPDATE SET state = excluded.state", [json.dumps(state)])
             self.db.executemany("INSERT INTO reports (chain, kind, event, status) VALUES (?, ?, ?, ?)", [
-                (chain(event), event["kind"], json.dumps(event), "kept" if event["kind"] in QUIET else "open") for event in events])
+                (chain(event), event["kind"], json.dumps(event), "kept" if event["kind"] in QUIET else "unclear" if event["kind"] == "unclear" else "open") for event in events])
             self.db.executemany("UPDATE reports SET status = ?, note = ?, sent = datetime() WHERE id = ?",
                                 [(status, note, report) for report, status, note in settled])
             self.db.execute("COMMIT")
@@ -170,11 +171,12 @@ class Journal:
         return dict(self.db.execute("SELECT status, count(*) FROM reports GROUP BY status")) | {"stuck": stuck}
 
     def refused(self, limit=20):
-        return self.db.execute("SELECT kind, event, note FROM reports WHERE status = 'refused' ORDER BY id DESC LIMIT ?", [limit]).fetchall()
+        """What a person has to look at: refused by NABS, or not clear from what a machine said."""
+        return self.db.execute("SELECT kind, event, note FROM reports WHERE status IN ('refused', 'unclear') ORDER BY id DESC LIMIT ?", [limit]).fetchall()
 
     def settle(self):
-        """A person has put right in NABS what it refused. How many reports that were."""
-        return self.db.execute("UPDATE reports SET status = 'settled' WHERE status = 'refused'").rowcount
+        """A person has put right in NABS what it refused or what was not clear. How many reports that were."""
+        return self.db.execute("UPDATE reports SET status = 'settled' WHERE status IN ('refused', 'unclear')").rowcount
 
 
 def chain(event):
@@ -481,7 +483,7 @@ class Factory:
 
     looker = concurrent.futures.ThreadPoolExecutor(1)
 
-    def __init__(self, path, connector, weeks_back=0, clock=None, **shop):
+    def __init__(self, path, connector, weeks_back=0, clock=None, machines=None, **shop):
         self.journal, self.connector = Journal(path), connector
         self.clock = clock or (lambda: datetime.datetime.now(connector.zone).replace(tzinfo=None))
         state = self.journal.load()
@@ -490,8 +492,11 @@ class Factory:
             state = simulation.new(min(began, self.clock().replace(second=0, microsecond=0)), name=str(uuid.uuid4()), **shop)
             state |= {"opening": None, "differences": []}
             self.journal.save(state)
-        self.shop = simulation.Shop(state)
+        self.shop, self.links = simulation.Shop(state), None
         self.change_over()
+        links = Links(self.shop, machines)
+        self.save(links.changes)
+        self.links = links
         self.pool = concurrent.futures.ThreadPoolExecutor(SENDERS)
         self.sending, self.later = {}, {}  # chain -> (report, future), chain -> (when to try again)
         self.away, self.pulled, self.looking, self.checked = None, 0, None, 0
@@ -525,8 +530,10 @@ class Factory:
             found.append(event)
         return found
 
-    def save(self, events=(), settled=()):
-        self.journal.save(self.shop.state, self.events(events), settled)
+    def save(self, events=None, settled=()):
+        if self.links and events is not None:  # the shop went on, and the machines may have said something
+            events = self.links.gather(events)
+        self.journal.save(self.shop.state, self.events(events or ()), settled)
         if settled:
             self.on_change()
 

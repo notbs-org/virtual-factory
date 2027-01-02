@@ -126,7 +126,10 @@ def check(path):
         if group["name"] in connector.units:
             same(f"machines of a group: {group['name']}", sorted(unit["id"] for unit in connector.units[group["name"]]),
                  sorted(unit["id"] for unit in group.get("units", [])))
-    down = {one["id"] for one in state["machines"] if one["down"] and one["down"].get("from")}
+    links = {key: one["reader"]["open"] or {} for key, one in state.get("links", {}).items()}  # of these, NABS knows what they said
+    down = {one["id"] for one in state["machines"] if (links[one["id"]].get("kind") == "down" if one["id"] in links else one["down"] and one["down"].get("from"))}
+    if told["unclear"]:
+        counted["unclear report for a person"] = len(told["unclear"])
     for group in nabs.call("GET", "/manufacturing/workload?weeks=1")["groups"]:
         units = {unit["id"]: (unit.get("now") or {}).get("kind") for unit in group.get("units", [])}
         same(f"standing now: {group['name']}", down & set(units), {unit for unit, kind in units.items() if kind == "standstill"})

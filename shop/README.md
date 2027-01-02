@@ -93,6 +93,26 @@ The button **Zeitraffer** shows the next working day at
 ten minutes a second, framed and labelled as a preview. It is a copy that runs ahead ([preview.py](preview.py)): nothing of it is
 booked, and new orders and deliveries of that day are missing. The shop itself goes on beside it.
 
+## Machines that speak for themselves
+
+By default the simulation reports what its machines do. With `--machines shop/machines.toml`, they say it themselves over OPC UA, MQTT or REST, and the
+shop knows only what came over the wire. [machines.toml](machines.toml) says for each machine or group: the protocol, whether it speaks
+up or is asked every so many minutes, what it calls its signals and states, and its mistakes: a broken connection, a wrong clock,
+counters that begin anew, jobs nobody scanned, messages that come twice or late. All of it can be combined and changed between two starts.
+
+```sh
+docker compose -f compose.shop.yaml -f compose.machines.yaml up -d --build        # brings a broker
+pip install -r shop/requirements.txt; python3 -m shop --machines shop/machines.toml   # needs a broker, such as mosquitto
+python3 -m shop.links shop.db             # what each machine really did, what was reported, and what was unclear
+```
+
+What a machine did not say for certain is not guessed: the time and the pieces are put aside, the page says "unklar: bitte prüfen", and
+`--settled` lists them. Add them in NABS by hand if you need them. Two things cannot be noticed: what happens entirely between two looks, and a counter
+that began anew without a connection and is already higher than before.
+
+The machines keep their state in the journal, so an older journal goes on as it is. Before you go back to a version that does not know
+`--machines`, start this one once without it. Nothing but the shop itself uses the three ports, all on 127.0.0.1 and without passwords: this is a simulation.
+
 ## When something stops
 
 - **NABS is away:** the shop goes on, reports wait in the journal, and the page says so. They go out in order once it is back.
@@ -110,6 +130,7 @@ booked, and new orders and deliveries of that day are missing. The shop itself g
 
 ```sh
 python3 -m unittest shop.test_simulation   # without NABS: four weeks, the same after any restart
+python3 -m unittest shop.test_links        # without NABS: the three protocols, with all mistakes; needs mosquitto and shop/requirements.txt
 python3 -m shop.trouble trouble.db         # three weeks, 346 orders, killed every few seconds, NABS failing; about five minutes; add a seed and the weeks: trouble.db 5 4
 python3 -m shop.check trouble.db           # compares every order, step, minute, piece, shipment and raw part with NABS
 python3 -m shop.changes trouble.db         # people change the plan in NABS, the shop follows (needs sales.order.cancel too)

@@ -13,4 +13,8 @@ The figure of the machine operator: "Mannequin_mp" by Martin Prokš, from the Fr
   Creative Commons Attribution 3.0, https://creativecommons.org/licenses/by/3.0/
   Changed: converted to GLB with fewer surfaces and in color.
 
+Machines that speak for themselves (shop/wires.py) use these packages unchanged, as pip installs them from shop/requirements.txt:
+  asyncua 3.0.1 (OPC UA), https://github.com/FreeOpcUa/opcua-asyncio: GNU Lesser General Public License 3 or later
+  paho-mqtt 2.1.0, https://github.com/eclipse-paho/paho.mqtt.python: Eclipse Public License 2.0 or Eclipse Distribution License 1.0
+
 Three.js 0.188.0 with OrbitControls, GLTFLoader and utilities: MIT License, see /three-license.txt.

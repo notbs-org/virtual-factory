@@ -26,6 +26,9 @@ function choose(name) {
 function machine(one) {
   const nodes = [make("h2", one.name), make("p", `${STATUS[one.status]} seit ${time(one.since)}`, { class: "status "+one.status }),
     make("p", `Gruppe ${one.group}`)];
+  const wire = state.wires?.[one.id];
+  if (wire) nodes.push(make("p", `Angebunden über ${{ opcua: "OPC UA", mqtt: "MQTT", rest: "REST" }[wire.protocol]}, ${
+    !wire.every ? "meldet jede Änderung selbst" : `${wire.protocol === "mqtt" ? "meldet sich" : "abgefragt"} ${wire.every === 1 ? "jede Minute" : `alle ${wire.every} Minuten`}`}`));
   if (one.reason) nodes.push(make("p", `Störung: ${one.reason}, seit ${time(one.down_since)}`, { class: "reason" }));
   if (one.work) {
     const own = one.work, facts = make("dl");
@@ -63,6 +66,7 @@ function connection(nabs) {
   const many = (number, one, more) => `${count(number)} ${number === 1 ? one : more}`;
   const trouble = [nabs.stuck && `${many(nabs.stuck, "Buchung wird", "Buchungen werden")} wiederholt, weil NABS ablehnt`,
     nabs.refused && `${many(nabs.refused, "Buchung", "Buchungen")} von NABS abgelehnt`,
+    nabs.unclear && `${many(nabs.unclear, "Maschinenmeldung", "Maschinenmeldungen")} unklar: bitte prüfen`,
     nabs.differences && many(nabs.differences, "Abweichung", "Abweichungen")].filter(Boolean);
   if (nabs.away) trouble.unshift(`NABS ist nicht erreichbar. Die Werkstatt arbeitet weiter, ${many(nabs.waiting, "Meldung wartet", "Meldungen warten")}`);
   if (trouble.length) return [trouble.join(" · "), true];

@@ -12,7 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sudo apt-get update && sudo apt-get install -y mosquitto
-      - run: python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+      - run: python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r shop/requirements.txt
       - run: .venv/bin/python test_bridge.py
       - run: .venv/bin/python test_live.py
       - run: .venv/bin/python -m unittest shop.test_simulation
+      - run: .venv/bin/python -m unittest shop.test_links

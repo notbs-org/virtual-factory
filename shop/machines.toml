@@ -1,0 +1,51 @@
+# How each machine speaks. What is said for a group holds for its machines, unless one says otherwise.
+# A machine or group that is missing here, such as the benches, is reported by hand as before.
+#
+# protocol   opcua, mqtt or rest
+# mode       event: it speaks up when something changes (subscription, message, call)
+#            poll: one look every `every` minutes (read, cyclic message, request); what happens in between is not seen
+# names      what it calls its signals: status, order, good, scrap, reason, since (when this state began), clock
+# words      what it calls its states: free, off, setup, run, down
+# lacks      which of since and reason it does not tell
+# buffers    keeps its messages while it is offline and sends them afterwards (events by mqtt or rest)
+#
+# Its mistakes, all of them off unless set:
+# offline    so many minutes a day without a connection, once, at any time between 6 and 20 o'clock
+# clock      its clock is so many minutes fast, or slow with a minus
+# reset      its counters begin at zero after a breakdown
+# no_order   share of the jobs for which nobody scanned the order
+# twice      share of the messages that come twice (events by mqtt or rest)
+# late       share of the messages that come 1 to 5 minutes late, after newer ones (events by mqtt or rest)
+
+mqtt = "127.0.0.1:1883"  # a broker that runs already; the other two bring their own server
+opcua = "127.0.0.1:4840"
+rest = "127.0.0.1:8096"
+
+[machines]
+# newer machines with a control that tells everything by itself
+"CNC-Drehen" = { protocol = "opcua", names = { status = "ExecutionState", order = "ProgramName", good = "PartsGood", scrap = "PartsScrap", reason = "AlarmText", since = "StateSince" }, words = { free = "READY", off = "OFF", setup = "SETUP", run = "ACTIVE", down = "ALARM" } }
+"CNC-Drehen 4" = { clock = 7 }
+"CNC-Drehen 5" = { offline = 45 }
+"Dreh-Fräszentrum" = { protocol = "opcua", reset = true }
+"Fräsen 5-Achs" = { protocol = "opcua" }
+"Fräsen 5-Achs 3" = { mode = "poll", every = 1 }
+"Fräsen 5-Achs 4" = { no_order = 0.05 }
+
+# retrofitted with a box that sends messages
+"Sägen" = { protocol = "mqtt", names = { status = "zustand", order = "auftrag", good = "gut", scrap = "ausschuss", reason = "stoerung", since = "seit", clock = "uhr" }, words = { free = "bereit", off = "aus", setup = "ruesten", run = "laeuft", down = "stoerung" } }
+"Sägen 2" = { twice = 0.1, late = 0.1 }
+"Fräsen 3-Achs" = { protocol = "mqtt", offline = 90, buffers = true }
+"Fräsen 3-Achs 4" = { buffers = false }
+"Fräsen 3-Achs 5" = { buffers = false, offline = 0, mode = "poll", every = 5 }
+"Laserschneiden" = { protocol = "mqtt", twice = 0.2, reset = true }
+"Abkanten" = { protocol = "mqtt", mode = "poll", every = 10, lacks = ["reason"] }
+
+# asked over the network, each in its own rhythm
+"Drehen Stangenlader" = { protocol = "rest", mode = "poll", every = 2 }
+"Drehen Stangenlader 2" = { every = 15, lacks = ["since"] }
+"Drahterodieren" = { protocol = "rest", mode = "poll", every = 5, clock = -12 }
+"Senkerodieren" = { protocol = "rest", mode = "poll", every = 15, offline = 60 }
+"Bohrwerk" = { protocol = "rest", late = 0.1, clock = 3 }
+"Rundschleifen" = { protocol = "rest", mode = "poll", every = 1, reset = true }
+"Flachschleifen" = { protocol = "rest", twice = 0.3 }
+"Messen" = { protocol = "rest", offline = 30, buffers = true }

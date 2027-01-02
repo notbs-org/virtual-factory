@@ -8,6 +8,8 @@ FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5
 RUN useradd --create-home shop && mkdir /state && chown shop /state
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 SHOP_LISTEN=0.0.0.0
 WORKDIR /factory
+COPY shop/requirements.txt ./shop/
+RUN pip install --no-cache-dir -r shop/requirements.txt
 COPY --from=graphics /package /three
 COPY LICENSE ./
 COPY tests/workshop.py tests/hall.oip ./tests/
