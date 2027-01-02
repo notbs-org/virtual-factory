@@ -71,6 +71,7 @@ function connection(nabs) {
   if (nabs.away) trouble.unshift(`NABS ist nicht erreichbar. Die Werkstatt arbeitet weiter, ${many(nabs.waiting, "Meldung wartet", "Meldungen warten")}`);
   if (trouble.length) return [trouble.join(" · "), true];
   if (!nabs.checked) return ["Noch nicht mit NABS verglichen", false];
+  if (nabs.short) return [`Mit NABS verbunden · ${many(nabs.short, "Fertigmeldung wartet", "Fertigmeldungen warten")} auf Material`, false];
   if (nabs.waiting) return [`Mit NABS verbunden · ${many(nabs.waiting, "Meldung", "Meldungen")} unterwegs`, false];
   return [`Mit NABS verbunden · Stückzahlen und Arbeitsschritte gleich, verglichen ${time(nabs.checked)}`, false];
 }

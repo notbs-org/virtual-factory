@@ -361,6 +361,32 @@ class Journal(unittest.TestCase):
         factory.shop.advance(shop.now + DAY)
 
 
+class Material(unittest.TestCase):
+    def test_finished_pieces_wait_for_the_next_delivery(self):
+        """Raw parts are missing after scrap: no refusal, however often it is asked, also after a restart. Other refusals still end."""
+        office = connector.Connector.__new__(connector.Connector)
+        office.zone, answers = zoneinfo.ZoneInfo("Europe/Berlin"), {
+            "a": (409, {"code": "inventory_refused", "detail": "missing 1 WS-RAW", "missing": [{"sku": "WS-RAW"}]}), "b": (409, {"code": "over_completion"})}
+        office.nabs = SimpleNamespace(ask=lambda method, path, body: answers[path.split("/")[3]])
+        path, pieces = tempfile.mkdtemp() + "/shop.db", {"kind": "pieces", "at": "x", "quantity": 1, "total": 1}
+
+        def work(factory, rounds):
+            for _ in range(rounds):
+                factory.later.clear()
+                while factory.pump():
+                    pass
+            return factory.journal.count()
+        factory = connector.Factory(path, office)
+        factory.journal.save(factory.shop.state, [pieces | {"job": "a"}, {"kind": "done", "at": "x", "job": "a"}, pieces | {"job": "b"}])
+        said = work(factory, connector.PATIENCE + 3)
+        self.assertEqual((said["open"], said["short"], said["stuck"], said["refused"]), (2, 1, 0, 1))
+        self.assertTrue(factory.is_done())
+        factory, answers["a"] = connector.Factory(path, office), (201, {})
+        office.done = lambda event: None
+        said = work(factory, 2)
+        self.assertEqual((said["sent"], said["short"], said["refused"]), (2, 0, 1))
+
+
 class Page(unittest.TestCase):
     def setUp(self):
         self.journal = connector.Journal(tempfile.mkdtemp() + "/shop.db")

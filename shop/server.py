@@ -75,7 +75,7 @@ def snapshot(shop, links):
 def connection(factory):
     """How the shop and NABS get on. `checked` is when they were last compared, None before the first time."""
     counts, checked = factory.journal.count(), factory.checked
-    return {"away": bool(factory.away), "waiting": counts.get("open", 0), "refused": counts.get("refused", 0), "unclear": counts.get("unclear", 0), "stuck": counts["stuck"],
+    return {"away": bool(factory.away), "waiting": counts.get("open", 0), "refused": counts.get("refused", 0), "unclear": counts.get("unclear", 0), "stuck": counts["stuck"], "short": counts["short"],
             "checked": checked and text(datetime.datetime.fromtimestamp(checked, factory.connector.zone).replace(tzinfo=None)) or None,
             "differences": len(factory.shop.state["differences"])}
 

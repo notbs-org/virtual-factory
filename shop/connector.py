@@ -28,6 +28,7 @@ from tests.workshop import DAY, GAP_DAYS, GROUPS, PARTS
 
 PULL, CATCH_UP, SENDERS = 60, 120, 8  # seconds between two looks at NABS, minutes the shop works at once when it is behind
 LEAD_DAYS, SUPPLIER_LATE = 3, (0, 0, 0, 0, 0, 0, 0, 1, 2, 4)  # of raw parts; days
+SHORT = "waits for material:"  # the note of such a report
 PATIENCE = 12  # tries before a refused report is put aside for a person
 QUIET = ("interrupted", "resumed", "real")  # NABS cannot take them; the journal keeps them
 DOWN = datetime.timedelta(minutes=3)
@@ -55,6 +56,10 @@ class Away(Exception):
 
 class Refused(Exception):
     """NABS answered no. It is tried a few more times, because it may only wait for something else."""
+
+
+class Short(Exception):
+    """Raw parts are missing in the warehouse, such as after scrap. The report waits for the next delivery, however long that takes."""
 
 
 class Nabs:
@@ -168,7 +173,13 @@ class Journal:
     def count(self):
         """Reports by status; `stuck` are those of the open ones that NABS has refused more than twice."""
         stuck = self.db.execute("SELECT count(*) FROM reports WHERE status = 'open' AND tries > 2").fetchone()[0]
-        return dict(self.db.execute("SELECT status, count(*) FROM reports GROUP BY status")) | {"stuck": stuck}
+        return dict(self.db.execute("SELECT status, count(*) FROM reports GROUP BY status")) | {"stuck": stuck, "short": len(self.short())}
+
+    def short(self, report=None, missing=None):
+        """The open reports that wait for raw parts; `report` is one more of them. That is no refusal."""
+        if report:
+            self.db.execute("UPDATE reports SET tries = 0, note = ? WHERE id = ?", [f"{SHORT} {missing}", report])
+        return {row[0] for row in self.db.execute("SELECT id FROM reports WHERE status = 'open' AND note LIKE ?", [f"{SHORT}%"])}
 
     def refused(self, limit=20):
         """What a person has to look at: refused by NABS, or not clear from what a machine said."""
@@ -412,8 +423,12 @@ class Connector:
         self.nabs.call("PUT", f"/manufacturing/workload/orders/{event['sales']}/steps/{event['step']}/{what}", body)
 
     def pieces(self, event):
-        self.nabs.call("POST", f"/manufacturing/assembly-orders/{event['job']}/completions", {
+        status, answer = self.nabs.ask("POST", f"/manufacturing/assembly-orders/{event['job']}/completions", {
             "command_id": name_id(event["job"], "pieces", event["total"]), "quantity": ea(event["quantity"])})
+        if status == 409 and answer.get("code") == "inventory_refused" and answer.get("missing"):
+            raise Short(answer.get("detail"))
+        if status >= 300:
+            raise Refused(f"{status} {Nabs.reason(answer)}")
 
     def scrap(self, event):
         """NABS has no scrap: the raw parts that are gone leave the stock as a correction."""
@@ -549,6 +564,13 @@ class Factory:
             except Away as error:
                 self.is_away(str(error))
                 self.later[name] = time.time() + 5
+            except Short as error:
+                self.is_away(None)
+                if report not in self.journal.short():
+                    log("waits for material:", error)
+                self.journal.short(report, error)
+                self.later[name] = time.time() + (PULL if self.clock() - self.shop.now <= DOWN else 2)
+                self.on_change()
             except Exception as error:  # refused, or an answer nobody expected: one report must not stop the shop
                 if not isinstance(error, Refused):
                     traceback.print_exception(error)
@@ -571,6 +593,10 @@ class Factory:
                 self.later.pop(name, None)
                 self.sending[name] = report, self.pool.submit(self.connector.send, kind, json.loads(event))
         return bool(self.sending)
+
+    def is_done(self):
+        """Everything is reported, but for what waits for the next delivery."""
+        return not self.sending and {report for report, *_ in self.journal.waiting()} <= self.journal.short()
 
     def is_away(self, why):
         if bool(why) != bool(self.away):

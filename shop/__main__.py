@@ -26,7 +26,7 @@ def main():
         from shop import server
         threading.Thread(target=server.serve, args=(factory, args.port), daemon=True).start()
     if args.catch_up:
-        while factory.tick() or factory.pump() or factory.journal.waiting():
+        while factory.tick() or factory.pump() or not factory.is_done():
             pass
     else:
         factory.run()

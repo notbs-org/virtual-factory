@@ -122,6 +122,8 @@ The machines keep their state in the journal, so an older journal goes on as it 
   time on, and the log and the journal hold the reason. Put it right in NABS, then `python3 -m shop --journal shop.db --settled`
   lists what was refused and takes the warning away. In Docker:
   `docker compose -f compose.shop.yaml exec shop python -m shop --journal /state/shop.db --settled`.
+- **Raw parts are missing**, such as after scrap: NABS takes the finished pieces only once the next delivery is there. The report and what
+  follows it for this order wait for that, and the page says so. `--catch-up` ends without them, and `shop.check` lists them as open.
 - **"gleich" on the page** means pieces and work steps at the last comparison, with nothing refused or on its way. `shop.check`
   compares everything, machine reports and shipments too.
 - **Somebody reports by hand in NABS:** the shop does not overwrite it. The page counts it under differences.
