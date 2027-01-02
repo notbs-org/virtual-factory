@@ -5,7 +5,7 @@ import { GLTFLoader } from "./loaders/GLTFLoader.js";
 const LAMPS = { run: [0x18c64f, 2], setup: [0xffa116, 1], down: [0xff2a1a, 0] };  // color, place from the top
 
 /** The hall of tests/hall.oip. `choose` is called with the name of a machine somebody clicks. */
-export async function createHall(canvas, labels, choose) {
+export async function createHall(canvas, labels, choose, sceneUrl = "/scene.json") {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
@@ -28,7 +28,7 @@ export async function createHall(canvas, labels, choose) {
   const control = new OrbitControls(camera, canvas);
   Object.assign(control, { maxPolarAngle: Math.PI*.47, minDistance: 6, maxDistance: 130, enableDamping: false });
 
-  const layout = await fetch("/scene.json").then(r => r.json());
+  const layout = await fetch(sceneUrl).then(r => r.json());
   const parts = layout.parts.filter(p => p.packageId);
   const slugs = [...new Set(parts.map(p => p.packageId.split(".")[1]))].filter(slug => slug !== "light");
   const loader = new GLTFLoader();
@@ -108,7 +108,7 @@ export async function createHall(canvas, labels, choose) {
   }
   function home() {
     control.target.set(0, 0, .5);
-    camera.position.set(0, 27, 34).multiplyScalar(Math.max(1, 1.6/camera.aspect)*1.04);
+    camera.position.set(0, 27, 34).multiplyScalar(Math.max(1, 1.6/camera.aspect)*1.20);
     control.update();
     draw();
   }
@@ -120,7 +120,11 @@ export async function createHall(canvas, labels, choose) {
     camera.aspect = w/h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
-    if (first) { camera.userData.ready = true; home(); }
+    if (first || camera.userData.width !== w) {
+      camera.userData.ready = true;
+      camera.userData.width = w;
+      home();
+    }
     draw();
   }).observe(canvas);
 

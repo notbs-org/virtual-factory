@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virtual Factory · NABS</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/portal.css">
+  <script type="importmap">{"imports":{"three":"/three.module.js"}}</script>
+  <script type="module" src="/portal.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <a class="brand" href="/"><img src="/brand.svg" alt="Not Another Business System" width="154"><span>Virtual Factory</span></a>
+      <nav id="nav"></nav>
+      <a id="language" hreflang="en" href="?lang=en">EN</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="heading"><div><div id="kicker"></div><h1></h1></div><div class="tools">
+      <span id="status" role="status"></span>
+      <button id="monitor" hidden></button>
+    </div></div>
+    <div id="page"></div>
+    <noscript>Bitte JavaScript aktivieren. Please enable JavaScript.</noscript>
+  </main>
+  <dialog id="log" aria-labelledby="logTitle">
+    <form method="dialog"><button id="close">×</button></form>
+    <h2 id="logTitle"></h2><p id="logInfo"></p>
+    <ol id="items"></ol>
+    <a id="protocols"></a>
+  </dialog>
+  <footer class="wrap">
+    <p id="legal"></p>
+    <nav>
+      <a href="/notices.txt" id="credits"></a>
+      <a href="/license.txt">Apache 2.0</a><a href="/oip-license.txt">OIP · MIT</a>
+      <a href="/oip-notices.txt">OIP · Notices</a><a href="/three-license.txt">Three.js · MIT</a>
+      <a href="https://github.com/notbs-org/virtual-factory">GitHub ↗</a>
+    </nav>
+  </footer>
+</body>
+</html>
