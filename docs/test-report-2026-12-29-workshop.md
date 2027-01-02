@@ -741,6 +741,19 @@ One group, two machines, 6:00 to 14:00 with a break of 30 minutes, hours of a ma
 - "What would help" can promise one order less than it brings: [report for the Core](report-for-core-2026-12-31.md#4-what-would-help-solved-in-202701011).
 - `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
 
+## Checked again on 2027.01.02.2 and 2027.01.02.3
+
+- New in .2: **"Can we do this in time?" for a quotation** (`GET /manufacturing/workload/quotations/{id}`). We asked for 39 quotations, 13 articles in three sizes, in the full shop with 345 orders. Each answer is what the same question gives as a trial: the day
+  at the end of the queue and in front (33 were too late, 10 of them in time in front), the orders that would then be late (12 times), and more hours that help (3 times, and nobody is late by them). Nothing was changed by asking. We did not look at the page.
+- **Solved in .2: a suggestion promises what it brings**, see the [report for the Core](report-for-core-2026-12-31.md#4-what-would-help-solved-in-202701011).
+- New in .3: **further suppliers of an article.** Their number finds the article, a purchase order a person states takes their number, price, quantity price and lead time, another one can be made the preferred one and turned back, and wrong lists are refused. All as
+  the contract says. One small thing (P3): the contract of `createStatedPurchaseOrder` still says that the lead time counts only for the preferred supplier. Merging articles and the page are not tested.
+- The workshop, 10 of 10 changes by people, the full shop (43 of 44 late orders, 4 falsely late), the role "Workshop" and all 18 cases pass. The full shop, the role and the 18 cases ran on .2; manufacturing, stock and sales are the same in .3.
+- New on our side: the machines speak OPC UA, MQTT or REST, see [the workshop](workshop.md#3-tests). Nothing in NABS had to change for it.
+- Seen on our side: a shop that begins one week ago and is very busy can scrap parts before the next delivery. NABS rightly refuses to finish those pieces ("Not enough components reserved"); after twelve tries the shop put four such reports aside for a person. In the runs
+  of three weeks the delivery comes in time.
+- `shop.gaps` finds 4 of 7 missing: rework, queue, trial with one machine less, OEE.
+
 ## Run it again
 
 See [`tests/README.md`](../tests/README.md#the-workshop). `plan` needs no NABS, `run` needs 2026.12.30.3 or newer. The table of five sets and
